@@ -1,0 +1,77 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Diagnostics and a recording make
+        gesture problems much easier to fix.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a rule …
+        2. Perform the gesture …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Magic Touch version
+      description: Magic Touch ▸ About.
+      placeholder: 0.1.0 (1)
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: macOS 26.0 (25A354)
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Trackpad
+      options:
+        - Built-in trackpad
+        - Magic Trackpad
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: mac-model
+    attributes:
+      label: Mac model
+      placeholder: MacBook Pro (14-inch, M4, 2024)
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Attach the diagnostics export (Settings ▸ Advanced ▸ Export Diagnostics…).
+        It contains your config, recent logs and system gesture settings, but no personal data.
+  - type: textarea
+    id: recording
+    attributes:
+      label: Recording (.mtrec)
+      description: |
+        If the problem is about recognizing a gesture, record it in the Playground and attach
+        the `.mtrec` file (zip it first so GitHub accepts it).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the existing issues.
+          required: true
