@@ -111,8 +111,10 @@ schemes:
   MagicTouch: { build: { targets: { MagicTouch: all } }, test: { targets: [MagicTouchUITests] } }
 ```
 
-- Use `Config/Signing.xcconfig`, which is git-ignored, with a committed template. It holds `MT_TEAM_ID`. Contributors without a team can build with ad-hoc signing through `make build SIGN=adhoc`.
-- Pin the minimum package versions that support macOS 26. Commit `Package.resolved`.
+- Use `Config/Signing.xcconfig`, which is git-ignored, with a committed template. It holds `MT_TEAM_ID` and `MT_SIGN_IDENTITY`. The committed `Config/Base.xcconfig` is the base configuration of both targets: it defaults to ad-hoc signing (`MT_SIGN_IDENTITY = -`) and then does `#include? "Signing.xcconfig"`. The Debug `CODE_SIGN_IDENTITY` is `$(MT_SIGN_IDENTITY)`, so **ad-hoc signing is the default** when no team is configured. `make build SIGN=adhoc` forces it, and `MT_TEAM_ID=… make build` signs with Apple Development.
+- Xcode turns the hardened runtime off for ad-hoc ("Sign to Run Locally") Debug builds, because the Debug dylib would otherwise fail library validation. Team-signed and Release builds keep `ENABLE_HARDENED_RUNTIME = YES`. The UI test target sets it to `NO`, so the XCTest runner can load the test bundle.
+- `Info.plist` is committed (`GENERATE_INFOPLIST_FILE = NO`). `PRODUCT_NAME` is `Magic Touch`, so the bundle is `Magic Touch.app`.
+- Pin the minimum package versions that support macOS 26. Commit `Package.resolved`. Because the generated project is not committed, the app's pins live in `Config/Package.resolved`. `make generate` copies the file into the project, and `make resolve` re-resolves the packages and copies it back.
 - **Apple silicon only.** Builds produce an arm64-only binary. CI runners are arm64, and the release workflow verifies the architecture with `lipo -archs` (it must print exactly `arm64`).
 
 ## 4. Makefile targets
@@ -120,10 +122,12 @@ schemes:
 | Target | Does |
 |---|---|
 | `bootstrap` | `brew bundle` (xcodegen, swiftlint, swift-format, create-dmg) |
-| `generate` | `xcodegen generate` |
-| `build` | `xcodebuild -scheme MagicTouch -configuration Debug build` |
-| `test` | `swift test --package-path Packages/MagicTouchKit`, then `xcodebuild test` (UI smoke) |
-| `lint` | `swift-format lint -r App Packages` and `swiftlint` |
+| `generate` | `xcodegen generate`, then copy `Config/Package.resolved` into the project |
+| `resolve` | Re-resolve the app's remote packages and save `Config/Package.resolved` |
+| `build` | `xcodebuild -scheme MagicTouch -configuration Debug build`. App targets treat warnings as errors. Ad-hoc signed unless `MT_TEAM_ID` is set |
+| `test` | `test-package` (`swift test --package-path Packages/MagicTouchKit`), then `test-ui` (`xcodebuild test`, UI smoke) |
+| `lint` | `swift-format lint --strict -r` over the Swift sources, and `swiftlint --strict` |
+| `format` | `swift-format format --in-place` over the Swift sources |
 | `run` | build and open the app |
 | `dump` | `swift run --package-path Packages/MagicTouchKit mtdump` |
 | `dmg` | release build, then `scripts/make-dmg.sh` |
@@ -156,8 +160,9 @@ schemes:
   4. `make lint`
   5. `swift test --package-path Packages/MagicTouchKit --parallel`
   6. `make generate`
-  7. `xcodebuild build` with ad-hoc signing
-  8. Upload test results (`xcresult`) as artifacts.
+  7. `xcodebuild build` with ad-hoc signing (`make build SIGN=adhoc`), then check `lipo -archs` prints exactly `arm64`
+  8. UI smoke tests (`make test-ui SIGN=adhoc`)
+  9. Upload test results (`xcresult`) as artifacts.
 - Hardware touch input is unavailable in CI. Engine tests use fixtures. Bridge tests that need hardware are tagged `.requiresHardware` and skipped when `CI=true`.
 
 ### `release.yml` (on tag `v*`)
