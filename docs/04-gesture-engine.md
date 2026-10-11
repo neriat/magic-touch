@@ -1,0 +1,295 @@
+# 04 — Gesture Engine
+
+`GestureEngine` is pure Swift. It has no AppKit and is deterministic. Given a sequence of `TouchFrame`s, a `RuleSet` and an `EngineContext` (frontmost app, enabled flags, clock), it produces `EngineOutput`s. Every behavior in this document must be covered by tests ([11](11-testing-quality.md)).
+
+## 1. Pipeline per frame
+
+```
+TouchFrame
+   │
+   ▼
+SessionTracker ── opens/updates/closes Session (per device)
+   │                   └─ computes SessionFeatures (incremental)
+   ▼
+CandidateFilter ── on session open / finger-count change: select rules whose
+   │                 scope, fingerCount, zone and device match → active recognizers
+   ▼
+Recognizers ── each candidate's state machine advances with new features
+   │
+   ▼
+Arbiter ── resolves conflicts, grants claims, emits GestureEvents
+   │
+   ▼
+ClaimState (atomic)  +  EngineOutput stream
+```
+
+## 2. Sessions
+
+A **session** starts when a device goes from 0 to ≥1 touching (non-hovering) contacts. It ends when the device returns to 0. The engine also forces a session to end if no frame arrives for 250 ms, which protects against a missed empty frame.
+
+```swift
+struct Session {
+    let id: UUID
+    let deviceID: UInt64
+    let startTime: TimeInterval
+    var contacts: [Int32: ContactTrack]   // by touch id
+    var fingerCount: Int                   // current settled count (see §3)
+    var maxFingerCount: Int
+    var countHistory: [(t: TimeInterval, count: Int)]
+    var features: SessionFeatures
+    var claimedBy: Rule.ID?
+    var ignored: IgnoreReason?             // palm, typing, disabled
+}
+
+struct ContactTrack {
+    let id: Int32
+    let startTime: TimeInterval
+    let startPosition: SIMD2<Float>
+    var position: SIMD2<Float>
+    var velocity: SIMD2<Float>
+    var pathLength: Float
+    var maxSize: Float
+    var endTime: TimeInterval?
+    var isPalm: Bool
+}
+```
+
+### SessionFeatures (updated every frame, O(fingers))
+
+| Feature | Definition |
+|---|---|
+| `centroid`, `startCentroid` | Mean position of the active contacts. The centroid is re-based whenever the finger count changes, so a finger landing does not cause a jump. |
+| `translation` | `centroid - startCentroid`, accumulated across re-bases. |
+| `duration` | `now - startTime` |
+| `spread`, `startSpread` | Mean distance of the contacts from the centroid. Used for pinch. |
+| `rotation` | Accumulated angle change of the vectors from the centroid to each contact, averaged over contacts and unwrapped. Used for rotate. |
+| `maxDisplacement` | The largest displacement of any contact from its start position. Used for tap and long-press "stillness". |
+| `startZoneHits` | For each zone, whether **all** contacts that were present at settle time started inside it. |
+| `currentZoneHits` | For each zone, whether all current contacts are inside it. |
+| `centroidZoneHits` | For each zone, whether the current centroid is inside it. |
+
+## 3. Finger counting (settling)
+
+Fingers rarely land at exactly the same time. The engine therefore uses a **settle window**:
+- When the contact count changes, start a timer of `settleTime` (default **60 ms**).
+- The **settled count** is the count that holds for the entire window. The settled count also updates immediately if all contacts lift. This handles very fast taps: for a tap, the count is the **maximum simultaneous count** observed in the session.
+- Candidate selection runs again every time the settled count changes. When the count changes, recognizers that were selected for the old count **fail** with the reason `fingerCountChanged`. The exception is recognizers that declare `allowsAddingFingers`. None do in v1.
+- **Palm rejection:**
+  - A contact counts as a palm if `size > palmSizeThreshold` (default 1.6) or `majorAxis > palmAxisThreshold`. Palms are excluded from the finger count.
+  - A contact that starts within `edgeIgnoreMargin` (default 0, configurable up to 5%) of the bottom edge on built-in pads is also excluded. This covers thumbs resting near the edge.
+
+## 4. Candidate filtering
+
+A rule is a **candidate** for a session if all of the following hold:
+1. The global switch is on, the app is not paused, the rule is enabled, and its profile is enabled.
+2. The profile scope matches the frontmost app (§8).
+3. `trigger.fingers == session.fingerCount`, using the settled count. Tap-family gestures compare against `maxFingerCount` at lift instead.
+4. The device matches. In v1 every rule applies to any device.
+5. The zone matches according to `trigger.zoneMode`:
+   - `.start`: all contacts started inside the zone. This is the default. A slide that leaves the zone continues.
+   - `.stay`: all contacts are inside the zone for the entire session. Leaving the zone fails the recognizer with `leftZone`.
+   - `.centroid`: the centroid is inside the zone at session start. This is useful for small zones with many fingers.
+   - `zone == nil` means the Whole Pad.
+6. The session is not `ignored`. Sessions are ignored during the post-typing window when the "ignore after typing" setting is on.
+
+## 5. Recognizers
+
+Each gesture type has its own recognizer, which is a value-type state machine:
+
+```swift
+protocol Recognizer {
+    var ruleID: Rule.ID { get }
+    var state: RecognizerState { get }    // .possible, .began, .changed, .recognized, .ended, .failed(Reason)
+    var progress: Double { get }          // 0…1 toward recognition (for Playground bars)
+    var claimsEarly: Bool { get }         // request suppression before recognition (slides in edge zones)
+    mutating func update(_ s: Session, now: TimeInterval) -> [RecognizerSignal]
+    mutating func sessionEnded(_ s: Session, now: TimeInterval) -> [RecognizerSignal]
+}
+enum RecognizerSignal { case recognized, began, step(Int), ended, failed(FailReason) }
+```
+
+`FailReason` is a human-readable enum and is shown in the Playground. Its cases are:
+- `tooSlow(actual, limit)`
+- `tooShort(actual, needed)`
+- `movedTooMuch(actual, limit)`
+- `wrongDirection(actual, expected)`
+- `fingerCountChanged(from, to)`
+- `leftZone`
+- `lostToHigherPriority(ruleID)`
+- `interruptedByLift`
+
+### 5.1 Default thresholds (`Thresholds`)
+
+Every value can be set globally in Settings ▸ Gestures and overridden per rule. Distances are in normalized short-axis units ([03 §4](03-touch-input.md#4-coordinate-system)).
+
+| Key | Default | Used by |
+|---|---|---|
+| `settleTime` | 0.060 s | all |
+| `tapMaxDuration` | 0.200 s | tap, double-tap, tip-tap |
+| `tapMaxMovement` | 0.030 | tap, double-tap, long-press, tip-tap (anchor) |
+| `doubleTapInterval` | 0.300 s | double-tap |
+| `longPressDuration` | 0.500 s | long-press |
+| `swipeMinDistance` | 0.120 | swipe, edge-swipe |
+| `swipeMaxDuration` | 0.800 s | swipe |
+| `swipeDirectionRatio` | 2.0 (dominant axis ≥ 2× the other axis; for 8-way, an angle tolerance of ±22.5°) | swipe |
+| `swipeFireMode` | `.onThreshold` (alternative: `.onLift`) | swipe |
+| `slideActivation` | 0.020 | slide |
+| `slideStep` | 0.040 per step | slide |
+| `slideAcceleration` | off. When on, the step size shrinks as velocity rises (factor 1.0 down to 0.5) | slide |
+| `pinchMinScale` | 0.25 (25% spread change) | pinch |
+| `rotateMinAngle` | 20° | rotate |
+| `edgeWidth` | 0.050 | edge-swipe (start region) |
+| `palmSizeThreshold` | 1.6 | counting |
+| `ignoreAfterTyping` | 0.0 s (off). The typical value is 0.3 s | candidate filter |
+
+### 5.2 Recognizer state machines
+
+**Tap (`count: 1`)**
+- `.possible` starts at session start.
+- The recognizer fails if `maxDisplacement > tapMaxMovement`, or if `duration > tapMaxDuration` while any contact is still down.
+- At session end, if `maxFingerCount == fingers` and all contacts lifted within `tapMaxDuration`, the tap is **recognized**.
+- If a double-tap rule with the same fingers, zone and scope exists, the tap is **deferred** (see §6.3).
+
+**Double-tap**
+- The recognizer needs two tap sessions within `doubleTapInterval`, with the same fingers. The second tap's centroid must be within 0.1 of the first tap's centroid.
+- It is the only recognizer that spans two sessions. The engine keeps a `pendingTap` record between sessions.
+
+**Long-press**
+- `.possible` starts at session start.
+- The recognizer fails if the contacts move more than `tapMaxMovement`.
+- It is **recognized** at `duration ≥ longPressDuration` while all the fingers are still down. It fires once.
+- Optional `repeatInterval` (for example 0.15 s): after recognition, the gesture keeps firing while the fingers are held.
+
+**Swipe (direction ∈ up/down/left/right, plus diagonals if `directions == .eight`)**
+- Track `translation` (the centroid displacement).
+- The swipe is recognized once `|translation| ≥ swipeMinDistance` within `swipeMaxDuration`, and the direction test passes:
+  - **4-way:** dominant axis ≥ `ratio` × the minor axis. The sign gives the direction.
+  - **8-way:** `atan2(translation)` is compared against the 8 sector centers ±22.5°.
+- If the direction is wrong, the recognizer fails with `wrongDirection`.
+- With `fireMode .onThreshold`, the swipe fires as soon as the threshold is crossed. With `.onLift`, it fires when the session ends, if the swipe is still valid. `.onLift` lets the user cancel by moving back.
+
+**Edge-swipe (edge ∈ left/right/top/bottom, direction inward or along the edge)**
+- At session start, every contact must lie within `edgeWidth` of the chosen edge.
+- After that, the gesture is recognized with the same rules as a swipe in the configured direction.
+- Edge-swipe ignores the `zone` field.
+
+**Slide (continuous; axis ∈ vertical/horizontal; `invert: Bool`)**
+- The slide **begins** when the movement along the axis exceeds `slideActivation` and the axis is dominant (ratio ≥ 1.5).
+  - When it begins, the slide emits `.began` and sets `claimsEarly`.
+  - Slides in a zone claim the session as soon as the fingers settle in the zone. This means system scrolling never starts.
+- After that, the slide accumulates movement along the axis. Each time the accumulator passes ±`slideStep`, it emits `.step(±1)` and subtracts the step. The sign is: up or right = +1, unless `invert` is set.
+- Movement along the other axis is ignored after the slide has begun.
+- At session end, the slide emits `.ended`.
+
+**Pinch (in/out)**
+- The ratio `spread / startSpread` is computed only while `fingers ≥ 2`.
+- **Out** is recognized when the ratio is ≥ `1 + pinchMinScale`. **In** is recognized when the ratio is ≤ `1 − pinchMinScale`.
+- If the translation exceeds `swipeMinDistance` before the pinch is recognized, the pinch fails. This avoids confusing a swipe with a pinch.
+- Optional `continuous: true` mode emits steps every `pinchMinScale/2`. This is intended for zoom.
+
+**Rotate (cw/ccw)**
+- The gesture is recognized when `|rotation| ≥ rotateMinAngle` with the matching sign. The convention is that **positive means counter-clockwise** in pad coordinates.
+- Optional continuous mode emits a step every `rotateMinAngle/2`.
+
+**Tip-tap (side ∈ left/right; `fingers` = total fingers including the anchor)**
+- The anchor is the contact (or contacts) that landed first and stayed down and still for at least 0.1 s.
+- A new contact then lands to the left or right of the anchor (by the x difference) and lifts within `tapMaxDuration`, while the anchor stays down.
+- When this happens, the gesture is recognized immediately. It can repeat during the session.
+
+## 6. Arbitration
+
+Several candidates may match one session, for example "2 fingers, Right Edge, slide" alongside "2 fingers, Whole Pad, swipe up".
+
+### 6.1 Specificity score
+
+Each candidate gets a score, and the score is used for ordering.
+
+```
+score = priority * 1_000_000                       // explicit Rule.priority (default 0)
+      + (scope is app-specific ? 100_000 : 0)
+      + Int((1 - zoneArea) * 10_000)               // smaller zone ⇒ more specific; Whole Pad area = 1
+      + gestureSpecificity                          // doubleTap 30, tipTap 25, edgeSwipe 20, longPress 15, swipe8 12, swipe4 10, pinch/rotate 8, slide 5, tap 1
+```
+
+### 6.2 Resolution rules
+
+1. **First to recognize wins**, *unless* a higher-scored candidate is still `.possible` and could still succeed. In that case, the lower candidate waits, up to the time the higher candidate needs. This is "require-to-fail".
+   - Example: tap and long-press on the same fingers and zone. The tap resolves at lift, and the long-press resolves at 0.5 s, so they never conflict in time.
+   - Example: a swipe up and a slide on the same zone and axis. Both cannot be valid at once. The editor flags this as a **conflict** (§9), and at runtime the higher score wins.
+2. When a recognizer recognizes or begins, it **claims** the session. All other candidates fail with the reason `lostToHigherPriority`. Exception: discrete recognizers whose rule sets `allowsSimultaneous`, such as a long-press with repeat. This is v1.x and is not required.
+3. A claimed session cannot be reclaimed. Additional frames go only to the claimant.
+4. A continuous recognizer keeps the claim until the session ends.
+
+### 6.3 Tap vs double-tap deferral
+
+If a single-tap rule and a double-tap rule share fingers, zone and scope:
+- The single tap is held for `doubleTapInterval`.
+- If a second tap arrives in that time, only the double-tap fires.
+- Otherwise the single tap fires after the delay.
+- The Playground shows "waiting for possible double-tap…".
+
+### 6.4 Built-in gesture overlap
+
+Rules that duplicate an **enabled** built-in macOS gesture still run. The OS also acts on the same gesture, so the result is a double action. The engine does not handle this. The editor ([07](07-ui-ux.md)) and onboarding ([09 §4](09-system-integration.md#4-coexisting-with-built-in-gestures)) warn the user about it.
+
+## 7. Claims and event suppression
+
+The engine publishes **`ClaimState`** through an `Atomic<UInt64>`. Packed, it holds:
+- `claimed: Bool`
+- `suppressScroll: Bool`
+- `suppressGestures: Bool`
+- `suppressClicks: Bool`
+- `sessionSerial: UInt32`
+
+Rules that drive the flags:
+- **Slides, pinches and rotates in a zone** (continuous family) set `suppressScroll` and `suppressGestures` as soon as they become the top candidate after settling (`claimsEarly`). This happens before any movement threshold, so the page does not scroll by the volume strip.
+- **Swipes** set `suppressScroll` and `suppressGestures` when they are recognized. Before that, a little scrolling may leak, which is acceptable. The rule option `claimEarly: true` makes swipes claim at settle time instead.
+- **Taps** set `suppressClicks` when tap-to-click would produce a click with the same finger count. For example, a 2-finger tap rule suppresses the right click that tap-to-click would otherwise generate. The event tap swallows the `mouseDown`/`mouseUp` pair that arrives within 150 ms of the session end.
+- The claim is cleared 100 ms after the session ends. Momentum scroll events that arrive after that are swallowed only if they carry the `scrollPhase`/`momentumPhase` from a suppressed sequence. The suppressor tracks this.
+
+`EventSuppressor` ([09 §3](09-system-integration.md#3-event-tap-eventsuppressor)) reads `ClaimState` on every event.
+
+## 8. Context: frontmost app and profiles
+
+- `FrontmostAppObserver` streams the bundle ID of `NSWorkspace.frontmostApplication` into the engine as an `EngineContext` update.
+- Rule resolution order:
+  1. Rules in app-scoped profiles whose `include` contains the frontmost app.
+  2. Rules in global profiles, unless the frontmost app is in that profile's `exclude` list.
+- An app-scoped rule **shadows** a global rule that has the identical trigger (same fingers, zone, gesture). This gives per-app override semantics. Specificity handles all other overlaps.
+- A profile can be set to "Disable all gestures in these apps". This is useful for games and remote-desktop apps.
+
+## 9. Static conflict analysis (used by the editor)
+
+`ConflictAnalyzer.analyze(ruleSet, systemGestures)` returns warnings. The checks are:
+
+| Check | Example | Severity |
+|---|---|---|
+| Identical trigger and scope | Two rules: 3-finger tap, Whole Pad | Error. Only the higher priority fires |
+| Overlapping zones, same fingers, mutually exclusive gestures | Swipe up and slide vertical, Right Edge | Warning |
+| Tap and double-tap pair | Info: adds a delay of `doubleTapInterval` to the single tap |
+| Duplicates a built-in gesture that is enabled | 4-finger swipe up while Mission Control (4 fingers) is on | Warning, with a "Turn off in System Settings" button |
+| 2-finger rule on the Whole Pad | Breaks scrolling everywhere | Warning |
+| 1-finger rule on the Whole Pad (except long-press in a zone) | Breaks normal pointing | Error. Saving is still allowed, with confirmation |
+
+## 10. Engine API
+
+```swift
+public actor GestureEngine {
+    public init(clock: any EngineClock = .monotonic, executorQueue: DispatchSerialQueue)
+    public nonisolated var unownedExecutor: UnownedSerialExecutor { get }
+
+    public nonisolated let outputs: AsyncStream<EngineOutput>
+    public nonisolated let claimState: ClaimStateCell        // Atomic wrapper, readable from any thread
+
+    public func start(frames: AsyncStream<TouchFrame>)
+    public func update(ruleSet: CompiledRuleSet)             // precompiled: zones resolved, indexes by fingerCount
+    public func update(context: EngineContext)               // frontmost app, enabled, paused, dryRun, lastKeyDown
+    public func process(_ frame: TouchFrame)                 // used by tests & replay (synchronous path)
+    public func tick(now: TimeInterval)                      // timer-driven: long-press, settle, double-tap deferral, session timeout
+}
+```
+
+- **Timers:** The engine runs a lightweight tick every 16 ms on its own executor, but **only while a session or deferral is active**. Ticks stop when idle, so idle CPU stays near 0.
+- **Clock:** `EngineClock` is a protocol. Tests use a `ManualClock`, and replay uses the frame timestamps.
+- **`CompiledRuleSet`:** Rules are precompiled whenever the config changes. Precompiling resolves zone references, merges thresholds (global, then rule), indexes rules by finger count, and precomputes scores.
+- **Dry run:** `context.dryRun` (global) or `rule.dryRun` marks `GestureEvent.dryRun = true`. The dispatcher skips execution, but logs the event and shows it in the HUD and Playground. Suppression still applies in dry run, so testing feels realistic.

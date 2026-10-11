@@ -1,0 +1,273 @@
+# 07 — UI / UX
+
+## 1. App shape
+
+- **Menu-bar-first.** The app runs with `LSUIElement = YES` (activation policy `.accessory`).
+  - Opening the main window switches the policy to `.regular`, so the app gets a Dock icon and a main menu while the window is open. Closing the last window switches back.
+  - If Settings ▸ "Show Dock icon" is on, the policy stays `.regular` permanently.
+- SwiftUI `App` scenes:
+
+```swift
+@main struct MagicTouchApp: App {
+    @State var coordinator = AppCoordinator()
+    var body: some Scene {
+        MenuBarExtra { MenuBarMenu() } label: { MenuBarIcon() }      // .menuBarExtraStyle(.menu)
+        Window("Magic Touch", id: "main") { MainView() }             // single main window
+            .defaultSize(width: 1100, height: 720)
+            .windowToolbarStyle(.unified)
+            .commands { MagicTouchCommands() }
+        Window("Welcome to Magic Touch", id: "onboarding") { OnboardingView() }
+            .windowResizability(.contentSize)
+    }
+}
+```
+
+- The HUD is an AppKit `NSPanel` managed by `HUDController`, not a SwiftUI scene. See §8.
+
+## 2. Visual language
+
+- **Liquid Glass (macOS 26):**
+  - The sidebar and toolbars use the system glass automatically.
+  - Floating controls over the trackpad canvas use `.glassEffect(.regular, in: .capsule)` inside a `GlassEffectContainer`. These controls are the finger-count picker, the zone toolbar and the dry-run pill.
+  - The HUD uses `.glassEffect(.regular.tint(accent))`.
+- **The trackpad canvas** is the hero visual, shown in the editor, the Playground and Zones.
+  - A rounded rectangle (corner radius 4% of width) with the device aspect ratio.
+  - A subtle inner shadow, and a faint 10% grid that can be toggled.
+  - Fill: `Color(nsColor: .controlBackgroundColor)` with a glass overlay.
+  - Zones are drawn as translucent fills at 18% opacity in the zone's color, with a 1.5 pt stroke and the label in the top-left corner.
+  - The active zone pulses at 35% opacity while fingers are inside it.
+- **Fingers:** each touch is drawn as a circle with diameter proportional to `size` (clamped to 18–44 pt).
+  - When `majorAxis` and `minorAxis` are available, it is drawn as an ellipse rotated by `angle`.
+  - Colors come from a 10-color palette, chosen by `id % 10`.
+  - A small ID label sits inside each finger.
+  - Trails are 300 ms polylines that fade out.
+  - A velocity arrow is shown when the speed is above 0.2/s.
+- **Gesture glyphs:** use SF Symbols in the UI, mapped like this:
+  - tap: `hand.tap`
+  - double-tap: `hand.tap` with a "2×" badge
+  - long-press: `hand.point.up.left.and.text`
+  - swipe: `arrow.up` and the other arrows
+  - edge-swipe: `rectangle.righthalf.inset.filled.arrow.right`
+  - slide: `slider.vertical.3`
+  - pinch: `arrow.down.right.and.arrow.up.left`
+  - rotate: `arrow.trianglehead.2.clockwise.rotate.90`
+  - tip-tap: `hand.point.up.braille`
+- **Action icons:** every action type has an SF Symbol. Apps use their app icon from `NSWorkspace.icon(forFile:)`.
+- **Typography:** system fonts only. Use `.title2` for section headers and `.callout` for descriptions. Use monospaced digits for the numbers in the Playground.
+- **Color:** use the system accent color, and use zone colors only on the canvas. Support both light and dark mode, and Increase Contrast (thicker strokes, no translucency).
+- **Motion:** the gesture preview animations use `PhaseAnimator`/`KeyframeAnimator`. They respect `accessibilityReduceMotion` by showing static arrows instead.
+
+### App icon
+
+A rounded squircle in the macOS 26 icon style, with layered glass. It shows a stylized trackpad tilted slightly, with two glowing touch points and a soft motion trail curving upward. The gradient runs from indigo to cyan. Produce it as an Icon Composer `.icon` file with light, dark and tinted variants. The menu-bar icon is a template SF Symbol `hand.point.up.left` (with a custom variant later):
+- When paused, it uses `hand.raised.slash`.
+- When there is an issue, it uses `exclamationmark.triangle` as a badge.
+
+## 3. Main window
+
+The main window is a `NavigationSplitView` with a sidebar, a content column and an inspector for Rules. The other sections use two columns.
+
+```
+┌───────────────────────────────────────────────────────────────────────────────┐
+│ ● ● ●   Magic Touch          [● Enabled ▾]   [Dry Run ◯]          [+ New Rule] │
+├──────────────┬────────────────────────────────┬───────────────────────────────┤
+│ LIBRARY      │ 🔍 Search rules                 │  Rule: Volume Strip            │
+│ ▸ Rules   12 │ ───────────────────────────────│ ┌───────────────────────────┐ │
+│ ▸ Zones    6 │ DEFAULT                         │ │      (trackpad canvas)     │ │
+│ ▸ Profiles 3 │ ◉ Middle Click     3·tap  🖱   │ │                     ┌───┐ │ │
+│              │ ◉ Volume Strip   2·↕ R.Edge 🔊 │ │                     │ ↕ │ │ │
+│ TEST         │ ○ Launch Terminal 2·↑ L.Edge ⌨ │ │                     │●● │ │ │
+│ ▸ Playground │ ⚠ Mission Control 4·↑   ▣     │ │                     └───┘ │ │
+│ ▸ Trainer    │ SAFARI                          │ └───────────────────────────┘ │
+│              │ ◉ Close Tab      3·↓ T.Edge ⌘W │  Fingers  [1][2̲][3][4][5]       │
+│ APP          │                                 │  Zone     [Right Edge     ▾]    │
+│ ▸ Settings   │                                 │  Mode     (●) Start in ( ) Stay │
+│ ▸ Permissions│                                 │  Gesture  [Slide ↕         ▾]   │
+│ ▸ About      │                                 │  Action   [🔊 Adjust Volume ▾]  │
+│              │                                 │  ▸ Advanced thresholds          │
+│ ⚠ 1 issue    │                                 │  [▶ Test this rule]  [Delete]   │
+└──────────────┴────────────────────────────────┴───────────────────────────────┘
+```
+
+Toolbar:
+- The **global enable** toggle, which has a menu: Pause 15 min / 1 h / Until tomorrow / Resume.
+- The **Dry Run** toggle.
+- **New Rule** (⌘N).
+- The search field.
+
+### 3.1 Rules list
+- Rules are grouped by profile, with collapsible section headers that show the profile scope icon (globe or app icons).
+- Each row shows:
+  - an enable toggle (a small switch)
+  - the name
+  - a **trigger chip**: a compact glyph such as `2·↕` with the zone name
+  - an action icon and a short label
+  - a badge: ⚠ conflict, ⛔ invalid, 🧪 dry-run, or ⚡ fired recently (a flash for 1 s when the rule fires)
+- **Interactions:**
+  - drag to reorder (this sets `priority` within ties) or to move a rule to another profile
+  - context menu: Duplicate, Test, Enable/Disable, Move to Profile ▸, Export…, Delete
+  - multi-select with bulk enable, disable, delete or export
+- **Empty state:** an illustration of the trackpad with the text "No rules yet", and buttons for **Add Starter Pack** and **New Rule**.
+
+### 3.2 Rule inspector / editor
+The editor runs top to bottom as a single form (`Form` with `.formStyle(.grouped)`):
+
+1. **Name.** Auto-generated ("2-finger slide on Right Edge → Volume") until the user edits it.
+2. **Trackpad canvas.** It shows the selected zone highlighted, the other zones dimmed, and an animated preview of the gesture: ghost fingers that perform it, looping every 1.6 s.
+   - Clicking the canvas focuses the zone picker.
+   - Option-drag on the canvas creates a new custom zone right there.
+3. **Fingers:** a segmented control with 1–5 finger glyphs.
+4. **Zone:**
+   - A menu with Whole Pad, the presets, custom zones, "New Zone…" and "Edit Zones…".
+   - A **Zone mode** radio: Start in / Stay in / Centroid. Each option has a help popover with a mini illustration.
+5. **Gesture:** a menu grouped by family (Taps, Swipes, Continuous, Two-handed). The chosen gesture reveals its parameters:
+   - direction: a 4- or 8-way picker drawn as an arrow compass
+   - axis and invert for slide
+   - edge for edge-swipe
+   - side for tip-tap
+   - repeat interval for long-press
+6. **Action:** a menu grouped by category (Mouse, Keyboard, Media & System, Open, Scripts, Window, Other). The chosen type reveals its fields:
+   - keyboard: a shortcut recorder
+   - open app: an app picker (an NSOpenPanel limited to `.app`, plus a searchable list of running and installed apps)
+   - shortcut: a picker filled from `shortcuts list`
+   - AppleScript and shell: a code editor, using a monospaced `TextEditor` with line numbers, and a **Run now** button that shows the output
+   - sequence: a reorderable list of sub-actions
+   - adjust: target, plus Fine steps and Invert toggles
+7. **Feedback** (disclosure): HUD, haptic, sound. Each is set to Inherit, On or Off.
+8. **Advanced** (disclosure): the threshold sliders that apply to this gesture, each with a "Reset to global" button. Also priority, cooldown and claim early.
+9. **Conflicts** (shown only when present): a list of warnings from `ConflictAnalyzer`, each with a fix button. The fixes are:
+   - "Disable other rule"
+   - "Open Trackpad Settings"
+   - "Restrict to zone…"
+10. **Footer:**
+    - **Test this rule** opens the Gesture Trainer ([08 §4](08-playground.md#4-gesture-trainer)) preloaded with this rule, in dry run.
+    - Revert and Delete.
+
+Edits apply live. They save with a 300 ms debounce and support undo through `UndoManager`. A **new rule starts with `dryRun = true`**. The editor shows a banner, "This rule is in test mode — it won't run its action", with a button labelled **Go Live**.
+
+### 3.3 New Rule sheet (quick path)
+⌘N opens a 3-step sheet with a large canvas:
+1. **Do it.** "Perform the gesture on your trackpad." The engine runs in **capture mode**: it reports the finger count, the start zone and the best-guess gesture. The user can accept the result or adjust it manually.
+2. **Pick an action.** The action picker opens with a search field.
+3. **Name & save.** The rule is saved in dry run, with Test and Go Live buttons.
+
+Capture mode is the key "magic" moment. The engine exposes `capture() async -> CapturedGesture`. It classifies a single session with relaxed thresholds and returns the top 3 guesses with confidences, for example "Swipe up (92%)" or "Slide vertical (61%)".
+
+## 4. Zones screen
+
+```
+┌ Zones ───────────────────────────────────────────────────────────────────┐
+│ ┌──────────────────────────────────────────────┐  ZONES                   │
+│ │ ┌────┐                               ┌──────┐│  ■ Right Edge   preset   │
+│ │ │ L  │                               │  R   ││  ■ Left Edge    preset   │
+│ │ │    │          (big canvas)          │      ││  ■ Top Edge     preset   │
+│ │ │    │                               │      ││  ■ Volume Knob  custom   │
+│ │ └────┘                               └──────┘│  [+ Add]  [Presets ▾]    │
+│ └──────────────────────────────────────────────┘  ─────────────────────── │
+│  [Grid ◉] [Snap to 5% ◉] [Show live fingers ◉]     Name  [Right Edge   ]  │
+│                                                    Color [■ ▾]            │
+│                                                    X 80%  Y 0%  W 20% H 100│
+│                                                    Used by: 2 rules →     │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+- Drag on an empty area of the canvas to create a zone. Drag a zone to move it. There are 8 resize handles. Arrow keys nudge by 1%, and Shift+arrow nudges by 5%.
+- Snap to a 5% grid and to other zones' edges. This can be turned off.
+- With "Show live fingers" on, the user can place real fingers on the pad and see which zone they fall in. This is useful for sizing.
+- A zone that rules use cannot be deleted without confirmation. The confirmation dialog lists the rules that use it and offers reassignment.
+- "Reset preset" restores a preset zone's default rect.
+
+## 5. Profiles screen
+- The list shows each profile with an enable switch and a scope summary (🌐 Global, or app icons).
+- The editor holds:
+  - the name
+  - the scope picker: Global (with an Exclude list), Only in these apps, or Disable all gestures in these apps
+  - an app list editor: add from running apps or /Applications through a searchable sheet, and remove
+- The **"Active now"** indicator shows which profiles apply to the current frontmost app. It updates live.
+
+## 6. Settings screen (sections, `Form .grouped`)
+
+| Section | Controls |
+|---|---|
+| **General** | Launch at login, Show menu bar icon, Show Dock icon, Global pause shortcut (recorder), Check for updates automatically, Check now |
+| **Feedback** | HUD on/off, HUD position (bottom, top, near cursor), HUD size, Show dry-run triggers, Show errors; Haptic feedback; Sound |
+| **Gestures** | Each threshold from 04 §5.1, as a slider with its value and a "?" help popover. Palm rejection; Ignore gestures for N ms after typing (needs Input Monitoring). Buttons: **Open Trainer to tune**, **Reset all to defaults** |
+| **Devices** | A table of trackpads: name, built-in or Bluetooth, size, live fps, and an enable toggle. "Identify" highlights the device in the Playground |
+| **System Gestures** | A read-only list of the built-in trackpad gestures and their on/off state (read from preferences), with conflicts marked. A button opens Trackpad Settings |
+| **Advanced** | Log level, Open config folder, Edit config.json in default editor, Export Diagnostics…, Reset Magic Touch… (confirmation) |
+
+## 7. Permissions screen and onboarding
+
+**The Permissions screen** shows a card for each permission:
+- the status (✅ Granted, ⚠️ Missing, ➖ Not needed yet)
+- what the permission enables
+- the button **Open System Settings** (deep link)
+- a **Re-check** button
+
+Statuses refresh automatically when the app becomes active, and every 2 s while the screen is visible.
+
+**Onboarding** is a separate window with these pages:
+1. **Welcome.** Animated hero canvas (fingers drawing a swipe). "Magic Touch lets you add your own trackpad gestures."
+2. **Touch check.** "Put two fingers on your trackpad." It shows the live mirror, and **verifies that MultitouchSupport works**. If it fails, show a help link.
+3. **Accessibility.** Explains why it is needed (to click, type and stop scrolling inside your gesture zones). It shows the button **Open Settings** and polls `AXIsProcessTrusted()` until it returns true, then shows ✅ with the text "Continue".
+4. **Input Monitoring** (optional; skip if not needed). It is only needed for "ignore after typing".
+5. **Built-in gesture check.** Lists the conflicting system gestures with toggles that link out. Recommends turning off "Look up (tap with three fingers)" if Middle Click is wanted.
+6. **Starter Pack.** A checklist of the Starter Pack rules, with the conflicting ones pre-unchecked.
+7. **Try it.** A mini Playground: "Tap with three fingers… 🎉". Done.
+
+## 8. HUD
+
+- Borderless `NSPanel` with:
+  - style `[.nonactivatingPanel, .hudWindow]`
+  - level `.statusBar`
+  - `collectionBehavior` set to `[.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]`
+  - `ignoresMouseEvents = true`
+- The content is a SwiftUI `HUDView` hosted in an `NSHostingView`. It shows a capsule with glass, the action icon, the rule name, and a subtitle (the gesture glyph and text, such as "2·↕ Right Edge").
+- **Continuous variant:** a horizontal level bar. Volume is read from CoreAudio through `AudioObjectGetPropertyData` with `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`. Brightness is not readable, so the bar shows a step arrow only.
+- Animation: scale and fade in over 0.15 s, hold for 0.8 s, then fade out over 0.25 s. A new event replaces the current HUD instantly.
+- The HUD appears on the screen that contains the cursor.
+
+## 9. Menus
+
+### 9.1 Menu bar extra (`MenuBarExtra`, `.menu` style)
+
+```
+✓ Magic Touch Enabled                ⌃⌥⌘M (user-configurable global shortcut)
+  Pause                             ▸  For 15 Minutes / For 1 Hour / Until Tomorrow / Resume
+  Dry Run (don't run actions)
+──────────────
+  Profiles                          ▸  ✓ Default   ✓ Safari   ○ Gaming      (toggle each)
+  Recent                            ▸  Middle Click — 3-finger tap — 2s ago
+                                       Volume Strip — 2-finger slide — 1m ago  (click → reveal rule)
+──────────────
+  ⚠ Accessibility permission missing…   (only when there is an issue; opens the Permissions screen)
+──────────────
+  Open Magic Touch…                 ⌘O
+  Playground…                       ⌘P
+  New Rule…                         ⌘N
+──────────────
+  Check for Updates…
+  About Magic Touch
+  Quit Magic Touch                  ⌘Q
+```
+
+### 9.2 Main menu (when the window is open; `.commands`)
+
+| Menu | Items |
+|---|---|
+| **Magic Touch** | About Magic Touch · Check for Updates… · Settings… ⌘, (navigates to the Settings section) · Hide/Quit (standard) |
+| **File** | New Rule ⌘N · New Zone ⇧⌘N · New Profile ⌥⌘N · Import Rules… ⌘O · Export Rules… ⇧⌘E · Export Selected Rules… · Close Window ⌘W |
+| **Edit** | Undo/Redo · Cut/Copy/Paste (rules copy as JSON) · Duplicate ⌘D · Delete ⌫ · Select All ⌘A · Find ⌘F |
+| **View** | Rules ⌘1 · Zones ⌘2 · Profiles ⌘3 · Playground ⌘4 · Trainer ⌘5 · Settings ⌘6 · ─ · Show Sidebar ⌃⌘S · Show Inspector ⌥⌘I · ─ · Show Grid · Show Finger Trails · Show Velocity Vectors · Show Hovering Touches |
+| **Gestures** | Enable Magic Touch ⌘E (toggle) · Dry Run Mode ⇧⌘D · ─ · Test Selected Rule ⌘T · Enable/Disable Selected Rule ⌥⌘E · Go Live (selected) · ─ · Start Recording ⌘R · Stop Recording ⇧⌘R · Replay Last Recording ⌥⌘R · ─ · Add Starter Pack… |
+| **Window** | Standard window items |
+| **Help** | Magic Touch Help (opens the docs site) · Gesture Cheat Sheet (a sheet with all current rules as glyphs, which can be printed) · Release Notes · Report an Issue… (opens a GitHub issue with diagnostics attached instructions) · Open Logs |
+
+Each command is implemented with a `FocusedValue` or the `AppCoordinator`, so menu items enable and disable correctly.
+
+## 10. Accessibility and localization
+
+- Every control has an accessibility label. The canvas exposes zones as accessibility elements with label, frame and rules. Live fingers are announced only in the Playground, and only when VoiceOver focus is on the canvas, as "2 fingers, in Right Edge".
+- Every interaction has a full keyboard path. The zone editor supports keyboard nudging.
+- Respect Reduce Motion and Reduce Transparency (glass falls back to solid).
+- Put all strings in `Localizable.xcstrings`. Use no string concatenation in UI text. Use `.formatted()` for numbers and durations.
