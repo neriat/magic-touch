@@ -1,0 +1,89 @@
+# XcodeGen spec (docs/10 §3). Run `make generate`; the .xcodeproj is not committed.
+name: MagicTouch
+options:
+  bundleIdPrefix: com.magictouch
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: 6.0
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    ARCHS: arm64 # Apple silicon only; no Intel slice
+    EXCLUDED_ARCHS: x86_64
+    ONLY_ACTIVE_ARCH: NO
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: $(MT_TEAM_ID) # from Config/Signing.xcconfig or the environment
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+packages:
+  MagicTouchKit:
+    path: Packages/MagicTouchKit
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.6.0
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 2.0.0
+targets:
+  MagicTouch:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+          - MagicTouch.entitlements
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    settings:
+      base:
+        PRODUCT_NAME: Magic Touch
+        PRODUCT_MODULE_NAME: MagicTouch
+        PRODUCT_BUNDLE_IDENTIFIER: com.magictouch.app
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: App/MagicTouch.entitlements
+        CODE_SIGN_IDENTITY: Developer ID Application
+        ENABLE_PREVIEWS: YES
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES # target-level, so remote packages are unaffected
+      configs:
+        Debug:
+          CODE_SIGN_IDENTITY: $(MT_SIGN_IDENTITY) # "-" (ad hoc) unless Signing.xcconfig sets a team
+    dependencies:
+      - package: MagicTouchKit
+        products: [MagicTouchKit]
+      - package: Sparkle # wired up in M8 (docs/10 §6)
+      - package: KeyboardShortcuts # used by the shortcut recorder from M4 (docs/07 §3.2)
+  MagicTouchUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [Tests/MagicTouchUITests]
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.magictouch.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: $(MT_SIGN_IDENTITY)
+        ENABLE_HARDENED_RUNTIME: NO # the XCTRunner host must load the ad-hoc signed test bundle
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        TEST_TARGET_NAME: MagicTouch
+    dependencies:
+      - target: MagicTouch
+schemes:
+  MagicTouch:
+    build:
+      targets:
+        MagicTouch: all
+    test:
+      targets: [MagicTouchUITests]
