@@ -1,0 +1,169 @@
+# 03 — Touch Input (MultitouchSupport bridge)
+
+## 1. Why a private framework
+
+Public AppKit APIs only deliver touches to a focused view (`NSTouch` with `allowedTouchTypes = .indirect`). They do not deliver touches globally. `NSEvent` global monitors do not deliver raw touches either. **MultitouchSupport.framework** (`/System/Library/PrivateFrameworks/MultitouchSupport.framework`) is the only way to receive every contact on every trackpad system-wide, with positions, velocity and size. Well-known apps such as BetterTouchTool, MiddleClick and Jitouch use it.
+
+Consequences:
+- The app is not sandboxed and cannot ship on the App Store.
+- All private API use is isolated in `CMultitouch` and `MTSBridge`.
+- Symbols are resolved at runtime with `dlopen`/`dlsym`. The app never links the framework at build time. Recent SDKs do not ship a `.tbd` for it, and runtime loading lets the app degrade gracefully.
+
+## 2. C declarations (`CMultitouch/include/CMultitouch.h`)
+
+```c
+#pragma once
+#include <CoreFoundation/CoreFoundation.h>
+
+typedef struct { float x, y; } MTPoint;
+typedef struct { MTPoint position; MTPoint velocity; } MTVector;
+
+typedef enum {
+    MTTouchStateNotTracking   = 0,
+    MTTouchStateStartInRange  = 1,
+    MTTouchStateHoverInRange  = 2,
+    MTTouchStateMakeTouch     = 3,
+    MTTouchStateTouching      = 4,
+    MTTouchStateBreakTouch    = 5,
+    MTTouchStateLingerInRange = 6,
+    MTTouchStateOutOfRange    = 7
+} MTTouchState;
+
+typedef struct {
+    int32_t      frame;
+    double       timestamp;
+    int32_t      identifier;     // stable per contact (path index)
+    MTTouchState state;
+    int32_t      fingerID;       // 1…5 guessed finger; unreliable, do not depend on it
+    int32_t      handID;
+    MTVector     normalized;     // position 0…1, velocity in normalized units/s
+    float        size;           // "zTotal"
+    int32_t      unknown1;
+    float        angle;          // radians
+    float        majorAxis;
+    float        minorAxis;
+    MTVector     absolute;       // millimetres (position) and mm/s
+    int32_t      unknown2[2];
+    float        density;
+} MTTouch;
+
+typedef void *MTDeviceRef;
+typedef int (*MTFrameCallback)(MTDeviceRef device, MTTouch *touches,
+                               int32_t numTouches, double timestamp, int32_t frame);
+
+// Function-pointer typedefs resolved via dlsym:
+typedef CFMutableArrayRef (*MTDeviceCreateList_t)(void);
+typedef void  (*MTRegisterContactFrameCallback_t)(MTDeviceRef, MTFrameCallback);
+typedef void  (*MTUnregisterContactFrameCallback_t)(MTDeviceRef, MTFrameCallback);
+typedef int   (*MTDeviceStart_t)(MTDeviceRef, int32_t mode);   // mode 0
+typedef int   (*MTDeviceStop_t)(MTDeviceRef);
+typedef bool  (*MTDeviceIsBuiltIn_t)(MTDeviceRef);
+typedef int   (*MTDeviceGetSensorSurfaceDimensions_t)(MTDeviceRef, int32_t *w, int32_t *h); // 1/100 mm
+typedef int   (*MTDeviceGetFamilyID_t)(MTDeviceRef, int32_t *familyID);
+typedef int   (*MTDeviceGetDeviceID_t)(MTDeviceRef, uint64_t *deviceID);
+typedef bool  (*MTDeviceIsRunning_t)(MTDeviceRef);
+```
+
+> ⚠️ The `MTTouch` layout is reverse-engineered. Its expected size on 64-bit macOS is **96 bytes**. On first frame, `MTSBridge` must run a **layout sanity check**:
+> - `normalized.position` ∈ [0, 1]
+> - `state` ∈ 0…7
+> - `identifier` ≥ 0
+> - `timestamp` is monotonic
+>
+> If more than 5% of the first 200 touches fail the check, the bridge disables itself and raises the issue "Touch input format not recognized on macOS X.Y". The size constant and the field offsets are documented with `static_assert`s in a C file.
+
+## 3. `MTSBridge` design
+
+```swift
+public final class MultitouchBridge: @unchecked Sendable {
+    public static let shared: MultitouchBridge   // C callbacks cannot capture context
+    public enum LoadError: Error { case frameworkMissing, symbolMissing(String), layoutMismatch }
+
+    public func load() throws                    // dlopen + dlsym all symbols
+    public func devices() -> [MTDevice]          // MTDeviceCreateList
+    public func start(_ device: MTDevice, sink: FrameSink)
+    public func stop(_ device: MTDevice)
+}
+
+public struct MTDevice: Sendable, Hashable {
+    let ref: UnsafeMutableRawPointer             // MTDeviceRef (retained by the list we keep alive)
+    public let id: UInt64
+    public let isBuiltIn: Bool
+    public let familyID: Int32
+    public let surfaceSizeMM: SIMD2<Float>?      // width/height in mm
+}
+
+public protocol FrameSink: AnyObject, Sendable {
+    func receive(_ frame: TouchFrame)            // called on MT thread
+}
+```
+
+Callback mechanics:
+- There is one global `@convention(c)` function, `mtFrameCallback`. It looks up the sink by device pointer in a `Mutex<[UnsafeMutableRawPointer: FrameSink]>` table. The table is read-mostly, and the lookup is O(1).
+- The callback converts `MTTouch` to `TouchPoint`:
+  - Map `state` to `TouchPhase`.
+  - Drop `NotTracking` and `OutOfRange`.
+  - Keep `Hover`/`Linger` as `.hovering`. The engine ignores hovering touches, but the visualizer can draw them faintly.
+- The callback builds a `TouchFrame` and calls `sink.receive`. It must return `0`.
+- The `CFMutableArray` returned by `MTDeviceCreateList` must stay retained for the lifetime of the devices. Store it in the bridge.
+
+Mapping `MTTouchState` to `TouchPhase`:
+
+| MT state | TouchPhase |
+|---|---|
+| MakeTouch (3) | `.began` (only if `id` was not already active) |
+| Touching (4) | `.moved` if the position changed by more than 0.0005 since the last frame, otherwise `.stationary` |
+| BreakTouch (5) | `.ended` |
+| StartInRange, HoverInRange, LingerInRange | `.hovering` |
+| NotTracking, OutOfRange | dropped. If the id was active, synthesize `.ended` |
+
+**Empty frames:** MT sends a final frame with `numTouches == 0` when the last finger lifts. The bridge must forward it, because the engine uses it to close sessions.
+
+## 4. Coordinate system
+
+- `position` is normalized: **x = 0 at the left edge and 1 at the right edge. y = 0 at the bottom (the edge nearest the user) and 1 at the top (the edge nearest the screen).**
+- Zones in config use the **same convention**, so "Top Edge" means `y ∈ [0.8, 1.0]`.
+- UI canvases flip y when drawing. SwiftUI's origin is top-left. `TrackpadCanvas` owns this conversion in **one helper**: `func viewPoint(_ p: SIMD2<Float>, in size: CGSize) -> CGPoint`.
+- Aspect ratio: draw the pad using `surfaceSizeMM` when it is available, for example about 160 × 100 mm on a 16" MacBook Pro or about 160 × 115 mm on a Magic Trackpad. Fall back to 16:10.
+- Distances in thresholds are expressed in **normalized units of the shorter axis**, so behavior is similar across trackpad sizes. Store `minorAxisScale = min(w,h) / max(w,h)` per device, and convert with `distanceNorm(a, b, device)`. Document this helper in `TouchCore`.
+- An optional per-device calibration lets the user swap or invert axes. It should never be needed, but it is cheap insurance against a future layout change.
+
+## 5. `DeviceManager` (TouchCore + SystemIntegration glue)
+
+Responsibilities:
+- Enumerate devices at start. Start every device, or only the devices the user enabled in Settings ▸ Devices.
+- **Hot-plug:** Use `IOServiceAddMatchingNotification` for `AppleMultitouchDevice` (`kIOFirstMatchNotification` and `kIOTerminatedNotification`). On any change, debounce for 500 ms, then re-enumerate with `MTDeviceCreateList`. Stop removed devices and start new ones. This covers a Bluetooth Magic Trackpad connecting or disconnecting.
+- **Sleep/wake:** On `NSWorkspace.didWakeNotification`, wait 1 s, then stop, re-enumerate and start all devices. Devices often stop delivering frames after sleep.
+- **Watchdog:** If a device is reported running and the user is clearly using the trackpad, but no frame arrives for 10 s, restart that device. "Clearly using the trackpad" means the event tap sees `scrollWheel` or `gesture` events from it. Log this event.
+- Expose `devices: [DeviceInfo]` (observable on the main actor) and `frames: AsyncStream<TouchFrame>`, which merges all devices.
+
+```swift
+public struct DeviceInfo: Sendable, Identifiable, Hashable {
+    public let id: UInt64
+    public var name: String          // "Built-in Trackpad" / "Magic Trackpad"
+    public var isBuiltIn: Bool
+    public var surfaceSizeMM: SIMD2<Float>?
+    public var isRunning: Bool
+    public var framesPerSecond: Double   // measured, for Settings ▸ Devices
+    public var enabled: Bool             // user setting
+}
+```
+
+## 6. `mtdump` CLI (package executable)
+
+`swift run mtdump [--device N] [--json] [--record out.mtrec] [--duration 10]`
+
+- It prints one line per frame: `t=… dev=… n=2 [#3 (0.81,0.42) v=(0.0,1.2) s=0.9] …`.
+- `--record` writes the `.mtrec` format defined in [08 §6](08-playground.md#6-recording-format).
+- It is used in M1 to validate the bridge before any UI exists, and later to capture test fixtures.
+
+## 7. Failure modes
+
+| Failure | Detection | Behavior |
+|---|---|---|
+| Framework is missing | `dlopen` returns NULL | Issue: "Touch input unavailable." Disable the engine. The UI still works for editing. |
+| A symbol is missing | `dlsym` returns NULL | Same as above, and the issue names the missing symbol. |
+| Layout mismatch | Sanity check (§2) | Same as above. Suggest updating the app. |
+| No devices | Empty list | Show "No trackpad found" in the Playground. Keep watching hot-plug. |
+| A device stops sending frames | Watchdog | Restart the device. Log it. |
+| Input Monitoring is required (future macOS) | Devices start, but no frames arrive while the HID tap sees trackpad activity | Show the permission prompt for Input Monitoring. See [09](09-system-integration.md). |
