@@ -1,0 +1,16 @@
+// Local signing configuration.
+//
+// Copy this file to Config/Signing.xcconfig (git-ignored) and fill in your team:
+//
+//     cp Config/Signing.xcconfig.template Config/Signing.xcconfig
+//
+// Without Config/Signing.xcconfig (or an MT_TEAM_ID environment variable), debug builds
+// are signed ad hoc. Ad-hoc signatures change on every build, so macOS forgets the
+// Accessibility permission each time; sign with a stable Apple Development identity
+// once you start working on features that need it (see CONTRIBUTING.md).
+
+// Your Apple Developer Team ID, for example ABCDE12345.
+MT_TEAM_ID =
+
+// The identity used for Debug builds when MT_TEAM_ID is set.
+MT_SIGN_IDENTITY = Apple Development

@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Lint, test and build
+    runs-on: macos-26 # Apple silicon (arm64) image with Xcode 26
+    timeout-minutes: 45
+    env:
+      CI: "true"
+      SIGN: adhoc
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select the newest Xcode 26
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          swift --version
+          echo "Architecture: $(uname -m)"
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            Packages/MagicTouchKit/.build
+            build/DerivedData/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('Packages/MagicTouchKit/Package.swift', 'Config/Package.resolved', 'project.yml') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Install tools
+        run: brew install xcodegen swiftlint swift-format
+
+      - name: Lint
+        run: make lint
+
+      - name: Test package
+        run: swift test --package-path Packages/MagicTouchKit --parallel -Xswiftc -warnings-as-errors
+
+      - name: Generate Xcode project
+        run: make generate
+
+      - name: Build app (ad-hoc signed)
+        run: make build SIGN=adhoc XCODEBUILD_FLAGS="-resultBundlePath build/Build.xcresult"
+
+      - name: Verify the app is arm64 only
+        run: |
+          ARCHS="$(lipo -archs "build/DerivedData/Build/Products/Debug/Magic Touch.app/Contents/MacOS/Magic Touch")"
+          echo "Architectures: $ARCHS"
+          test "$ARCHS" = "arm64"
+
+      - name: UI smoke tests
+        run: make test-ui SIGN=adhoc XCODEBUILD_FLAGS="-resultBundlePath build/UITests.xcresult"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresults
+          path: build/*.xcresult
+          if-no-files-found: ignore
+          retention-days: 14

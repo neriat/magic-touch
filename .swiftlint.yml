@@ -1,0 +1,49 @@
+# Light SwiftLint rule set (docs/10 §9). Formatting is owned by swift-format, so
+# rules that overlap with it are disabled here.
+included:
+  - App
+  - Packages/MagicTouchKit/Sources
+  - Packages/MagicTouchKit/Tests
+  - Packages/MagicTouchKit/Package.swift
+  - Tests
+
+excluded:
+  - Packages/MagicTouchKit/.build
+  - build
+
+disabled_rules:
+  - trailing_comma # swift-format adds trailing commas to multi-line collections
+  - opening_brace # swift-format decides brace placement
+  - todo # TODO(Mx) markers track deferred milestone work
+  - sorted_imports # swift-format OrderedImports owns import order (case-sensitive)
+
+opt_in_rules:
+  - force_unwrapping
+  - empty_count
+  - first_where
+  - fatal_error_message
+  - implicitly_unwrapped_optional
+
+line_length:
+  warning: 120
+  error: 160
+  ignores_comments: true
+
+file_length:
+  warning: 400
+  error: 500
+
+type_name:
+  min_length: 2
+
+identifier_name:
+  min_length: 2
+  excluded: [x, y, id, dx, dy]
+
+custom_rules:
+  no_print:
+    name: "No print"
+    regex: "\\bprint\\("
+    message: "Use os.Logger (subsystem com.magictouch.app) instead of print. mtdump is the exception."
+    severity: error
+    excluded: "Packages/MagicTouchKit/Sources/mtdump/"

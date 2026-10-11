@@ -9,7 +9,8 @@
 
 Magic Touch includes a live **Playground** that shows your fingers, your zones, and exactly why a gesture did or did not fire.
 
-> Status: **specification phase.** The full spec is in [`docs/SPEC.md`](docs/SPEC.md).
+> Status: **early development** (milestone M0, scaffold and CI). The full spec is in [`docs/SPEC.md`](docs/SPEC.md).
+> To build from source, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Requirements: macOS 26 or later on an Apple silicon Mac. Distributed outside the Mac App Store, because it uses the private MultitouchSupport framework.
 
