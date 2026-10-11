@@ -1,0 +1,54 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "About" : {
+
+    },
+    "App" : {
+
+    },
+    "Library" : {
+
+    },
+    "Magic Touch" : {
+
+    },
+    "Open Magic Touch…" : {
+
+    },
+    "Permissions" : {
+
+    },
+    "Playground" : {
+
+    },
+    "Profiles" : {
+
+    },
+    "Quit Magic Touch" : {
+
+    },
+    "Rules" : {
+
+    },
+    "Select a Section" : {
+
+    },
+    "Settings" : {
+
+    },
+    "Test" : {
+
+    },
+    "This section arrives in a later milestone." : {
+
+    },
+    "Trainer" : {
+
+    },
+    "Zones" : {
+
+    }
+  },
+  "version" : "1.0"
+}

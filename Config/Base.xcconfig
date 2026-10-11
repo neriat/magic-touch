@@ -1,0 +1,10 @@
+// Shared build settings for the MagicTouch target. Referenced from project.yml.
+//
+// Defaults to ad-hoc signing ("Sign to Run Locally") so the project builds without an
+// Apple Developer team. Config/Signing.xcconfig (git-ignored, see the .template next to
+// this file) overrides MT_TEAM_ID and MT_SIGN_IDENTITY when it exists.
+
+MT_TEAM_ID =
+MT_SIGN_IDENTITY = -
+
+#include? "Signing.xcconfig"
