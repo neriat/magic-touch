@@ -10,14 +10,12 @@ import UserNotifications
 import os
 
 /// A thin wrapper around ``MagicTouchRuntime`` (docs/02 §3): it adds the menu bar, the HUD,
-/// haptics, the first-launch flow and the Live View window, all driven by the runtime's events.
+/// haptics and the first-launch flow, all driven by the runtime's events.
 @MainActor
 @Observable
 final class AppCoordinator {
     /// The working product.
     let runtime: MagicTouchRuntime
-    /// The touch source the Live View mirrors.
-    let touchSource: any TouchSource
     /// True for 0.5 s after a rule fires (the menu-bar icon flashes).
     private(set) var isFlashing = false
     /// Whether the app launches at login.
@@ -47,10 +45,8 @@ final class AppCoordinator {
             options.statusFileURL = nil
             options.reportsPermissionIssues = false
             runtime = MagicTouchRuntime(options: options)
-            touchSource = fake
         } else {
             runtime = MagicTouchRuntime(options: .app(version: version, stateStore: .standard))
-            touchSource = runtime.touchSource ?? FakeTouchSource.demo(loops: false, autoplay: false)
         }
     }
 

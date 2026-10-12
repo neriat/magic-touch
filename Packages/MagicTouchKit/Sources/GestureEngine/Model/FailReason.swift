@@ -1,7 +1,7 @@
 import ConfigModel
 import Foundation
 
-/// Why a recognizer failed (docs/04 §5). Shown in the Playground, so every case has a plain
+/// Why a recognizer failed (docs/04 §5). Printed by `mtctl` and logged, so every case has a plain
 /// description.
 ///
 /// Distances are in normalized short-axis units (0.03 = 3% of the pad's shorter side) and times

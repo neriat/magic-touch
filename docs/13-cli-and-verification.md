@@ -79,7 +79,7 @@ With `--json`, each of these is one JSON object per line (`simulate`, `sessionBe
 ### `mtctl replay <file.mtrec> [--execute] [--speed 1.0] [--config path]`
 
 `--speed 0` replays as fast as possible; the engine runs on a manual clock either way, so the result does not depend on the speed.
-Feeds a recording through the engine and prints the outputs, in the same format as `simulate`. It is used for bug reports and for fixtures ([08 §6](08-playground.md#6-recording-format)).
+Feeds a recording through the engine and prints the outputs, in the same format as `simulate`. It is used for bug reports and for fixtures (§10).
 
 ### `mtctl listen [--execute] [--force] [--raw] [--duration 10] [--config path]`
 - Runs the live trackpad through the engine and prints sessions and outcomes as they happen. This is the v1.0 answer to "why didn't my gesture fire?".
@@ -117,7 +117,7 @@ Small effect probes for `scripts/e2e.sh` that need no Automation permission (the
 - `probe scroll [--count 5] [--dy 1] [--interval 50ms]` (M4) posts tiny pixel scroll events that carry the **test marker** `MagicTouchTestMarker` (`0x4D545445`, "MTTE"), not Magic Touch's own marker, so the app's event tap treats them like the user's input. Run it only while `watch-events --swallow` is live: the watcher reports test-marked events with `[TEST]` and drops them too.
 
 ### `mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10]`
-The M1 `mtdump` tool, moved here unchanged ([03 §6](03-touch-input.md#6-mtdump-cli-package-executable)).
+The M1 `mtdump` tool, moved here unchanged ([03 §6](03-touch-input.md#6-mtctl-dump-formerly-mtdump)). `--record` writes a `.mtrec` file (§10).
 
 ## 3. Effect probes
 
@@ -220,3 +220,23 @@ The Magic Touch app needs its own Accessibility grant. Granting the terminal doe
 - **Status file.** `eventTap` = `{state, reenabled, debugSimulation}`; `suppression` = `{leaked, swallowed, scroll, momentum, gestures, clicks}` (the breakdown is optional, so an older file still reads). The app rewrites the file when the counters change.
 - **Debug simulation (Debug builds only).** The suppression case needs a claimed session *inside the running app*, without touching the trackpad or the user's rules. `mtctl simulate … --via-app` resolves the start point, then opens `magictouch://debug/simulate?gesture=…&at=x,y&hold=ms&device=…&config=/abs/path` (`DebugSimulationRequest`, in `TouchScript`) without activating the app. The Debug app plays the frames in real time through a **second** `MagicTouchRuntime` (manual source, dry run, the given config) whose engine publishes its claim into `MagicTouchRuntime.debugClaim`, which the event tap ORs with the live engine's claim. Progress goes to the status file (`eventTap.debugSimulation`: `running` → `claimed` → `finished: N event(s) (…)`), which `mtctl` follows. Release builds ignore `debug` URLs.
 - **e2e M4 cases** (22 in total): `volume-strip-up`/`-down` (6 steps, 50 → 88 / 12), `pinch-in`/`-out`, `rotate-cw`/`-ccw` (their ⌘-shortcuts, swallowed), `tip-tap-left`/`-right` (buttons 3/4, swallowed), `conflicts` (`validate scripts/e2e-conflicts.json` shows every §9 scenario; the built-in one only when four-finger Mission Control is on) and `suppression`: with a swallowing probe live, a Volume Strip session held 2.5 s is played through the app (`--via-app`); once the status file says `claimed`, five 1-pixel test scrolls are posted — the probe must see none of them and the app's `suppression.scroll` counter must grow by ≥ 5 — then, after the claim cleared, five more must reach the probe; `suppression.leaked` must not change. Every test scroll is dropped by the probe, so none reaches an app. The case needs the Debug app running (`make run`).
+
+## 10. Recording format (`.mtrec`)
+
+Recording captures raw frames, so engine bugs can be reproduced exactly and fixtures can be built.
+
+`.mtrec` is gzip-compressed JSON Lines:
+
+```
+{"type":"header","version":1,"app":"0.1.0","os":"26.1","device":{"id":123,"builtIn":true,"sizeMM":[160,100]},"created":"2026-10-11T12:00:00Z","note":"3-finger tap misfire"}
+{"type":"frame","t":1234.5678,"n":101,"touches":[{"id":3,"p":[0.81,0.42],"v":[0,1.2],"s":0.9,"a":1.57,"ma":12.1,"mi":9.4,"ph":"moved"}]}
+{"type":"context","t":1234.60,"frontmost":"com.apple.Safari"}
+...
+{"type":"footer","frames":523,"duration":4.1}
+```
+
+- Frame lines may also carry `"d"` (the device ID, only when it differs from the header's device), and touches may carry `"mm"` (absolute position in mm, omitted when zero), so a round trip is lossless. Readers skip unknown line types and reject a newer `version`.
+- **Recording:** `mtctl dump --record out.mtrec [--duration N]` writes every frame it prints. It stops after `--duration` seconds or on Ctrl-C.
+- **Replay:** `mtctl replay out.mtrec` (§2) feeds a **separate engine instance**, built from the current config (or `--config`), with the clock driven by frame timestamps. It is a dry run unless `--execute` is given. `--speed` sets the pacing; the result does not depend on it.
+- **Fixtures:** to turn a recording into a test, copy it into `Packages/MagicTouchKit/Tests/Fixtures` with a `.config.json` and an `.expected.json`, which lists the gesture events produced with that config (`UPDATE_FIXTURES=1 swift test` regenerates it). See [11](11-testing-quality.md).
+- **Privacy:** recordings contain only touch geometry and bundle IDs. Say so when asking users to attach one to a bug report.

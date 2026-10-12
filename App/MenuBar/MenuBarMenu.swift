@@ -4,7 +4,6 @@ import SwiftUI
 /// The v1.0 menu (docs/07 §0.2).
 struct MenuBarMenu: View {
     @Environment(AppCoordinator.self) private var coordinator
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let runtime = coordinator.runtime
@@ -55,11 +54,6 @@ struct MenuBarMenu: View {
             .keyboardShortcut("r")
         Button("Show Log") { coordinator.showLog() }
             .keyboardShortcut("l")
-        Button("Live View…") {
-            NSApp.activate()
-            openWindow(id: WindowID.liveView)
-        }
-        .keyboardShortcut("l", modifiers: [.command, .shift])
 
         Divider()
 
