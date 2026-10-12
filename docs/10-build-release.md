@@ -241,6 +241,13 @@ Install with `brew install --cask neriat/tap/magic-touch`.
 
 ## 10. One-time setup for real releases
 
+> **Current distribution (decided 2026-10-12): unsigned GitHub releases.** There is no Apple Developer account and none is planned, so notarization, Sparkle updates and the Homebrew cask stay off. Releasing works like this:
+> 1. `scripts/bump-version.sh X.Y.Z --changelog`, commit through a PR, merge.
+> 2. Push the tag `vX.Y.Z`. `release.yml` builds an ad-hoc signed `MagicTouch-X.Y.Z-unsigned.dmg` and creates a **draft** GitHub Release with it.
+> 3. Attach `mtctl-X.Y.Z-arm64.tar.gz` (`swift build -c release --product mtctl`), add the first-launch instructions (Open Anyway / `xattr -dr com.apple.quarantine`, Accessibility re-grant after updates) to the notes, and publish the draft (`gh release edit vX.Y.Z --draft=false`).
+>
+> The steps below only matter if a Developer ID is ever added.
+
 Until these exist, `v*` tags produce a draft release with an ad-hoc DMG, and the dry run is the acceptance check.
 
 1. **Developer ID certificate** (Apple Developer Program): create a "Developer ID Application" certificate, export it with its private key as a `.p12`, and add the secrets `DEVELOPER_ID_CERT_P12` (`base64 -i cert.p12`), `DEVELOPER_ID_CERT_PASSWORD` and `KEYCHAIN_PASSWORD` (any random string).

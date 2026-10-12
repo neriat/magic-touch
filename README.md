@@ -13,7 +13,11 @@ Magic Touch is a menu-bar agent that reads your rules from a JSON config file an
 
 ## Install
 
-- From a release: download `MagicTouch-X.Y.Z.dmg` from GitHub Releases, or `brew install --cask neriat/tap/magic-touch` (once releases are published; see [docs/10 §10](docs/10-build-release.md#10-one-time-setup-for-real-releases)).
+- From a release: download `MagicTouch-X.Y.Z-unsigned.dmg` from [GitHub Releases](https://github.com/neriat/magic-touch/releases) and drag Magic Touch to Applications. Releases are **not notarized** (there is no Apple Developer account), so macOS blocks the first launch:
+  - Open it once, then go to **System Settings ▸ Privacy & Security** and click **Open Anyway** for Magic Touch, or
+  - run `xattr -dr com.apple.quarantine "/Applications/Magic Touch.app"` in Terminal.
+  - Then grant Accessibility when asked. Each update is signed ad hoc, so macOS asks for the Accessibility grant again after updating.
+  - `mtctl` is attached to each release as `mtctl-X.Y.Z-arm64.tar.gz`; put it on your PATH (for example `~/.local/bin`).
 - From source: `make bootstrap && make dev-cert && make install`. This builds a Release copy signed with a local identity (so the Accessibility grant survives reinstalls), installs it to `/Applications` and `mtctl` to `~/.local/bin`, then runs `mtctl doctor`. More in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Requirements: macOS 26 or later on an Apple silicon Mac. Distributed outside the Mac App Store, because it uses the private MultitouchSupport framework.
