@@ -45,6 +45,10 @@ let package = Package(
             ],
             swiftSettings: swiftSettings
         ),
+        // Test support: the TouchScript DSL and EngineHarness (docs/11 §2). Not in the product.
+        .target(
+            name: "EngineTestSupport", dependencies: ["TouchCore", "GestureEngine", "ConfigModel"],
+            swiftSettings: swiftSettings),
         .executableTarget(name: "mtdump", dependencies: ["MTSBridge", "TouchCore"], swiftSettings: swiftSettings),
         .testTarget(name: "TouchCoreTests", dependencies: ["TouchCore"], swiftSettings: swiftSettings),
         .testTarget(
@@ -54,7 +58,7 @@ let package = Package(
             name: "MagicTouchUIKitTests", dependencies: ["MagicTouchUI", "TouchCore"], swiftSettings: swiftSettings),
         .testTarget(
             name: "GestureEngineTests",
-            dependencies: ["GestureEngine"],
+            dependencies: ["GestureEngine", "EngineTestSupport", "ConfigModel", "TouchCore"],
             resources: [.copy("../Fixtures")],
             swiftSettings: swiftSettings
         ),
