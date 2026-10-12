@@ -210,17 +210,18 @@ extension EngineCore {
     }
 
     /// Publishes the suppression flags for `rule` (docs/04 §7). Taps suppress the tap-to-click
-    /// pair (only 1- and 2-finger taps make clicks); tip-taps suppress clicks, scrolling and
+    /// pair (only 1- and 2-finger taps make clicks, and only while tap to click is on); tip-taps suppress clicks, scrolling and
     /// system gestures; everything else suppresses scrolling and system gestures.
     private mutating func claim(for rule: CompiledRule, session: Session, early: Bool, now: Double) {
         var state = claim.sessionSerial == session.serial ? claim : .none
         state.claimed = true
         state.sessionSerial = session.serial
         if rule.kind.isTapFamily {
-            state.suppressClicks = state.suppressClicks || rule.fingers <= 2
+            // Only tap to click turns a 1- or 2-finger tap into a click (docs/09 §4).
+            state.suppressClicks = state.suppressClicks || (rule.fingers <= 2 && context.tapToClick)
         } else if case .tipTap = rule.kind {
             // The tapping finger may make a tap-to-click; the resting ones may start a scroll.
-            state.suppressClicks = true
+            state.suppressClicks = state.suppressClicks || context.tapToClick
             state.suppressScroll = true
             state.suppressGestures = true
         } else {

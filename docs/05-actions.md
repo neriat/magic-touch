@@ -85,7 +85,7 @@ Implementation: post an `NSEvent.otherEvent(with: .systemDefined, …, subtype: 
 
 These events show the **native volume and brightness HUD**.
 - **Fine steps:** with `fine: true`, add the `.option` and `.shift` modifier flags to the event, which gives quarter steps. This is the same as pressing ⌥⇧ with the media keys.
-- **Brightness fallback:** brightness keys may not affect some external displays. In that case, log it and show "Brightness not supported for this display" in the Playground. External display control over DDC is out of scope for v1.
+- **Brightness fallback:** brightness keys may not affect some external displays. In that case, log "Brightness not supported for this display". External display control over DDC is out of scope for v1.
 
 ### 2.4 Adjust (continuous convenience) — `adjust`
 Parameters:

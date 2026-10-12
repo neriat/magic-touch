@@ -55,6 +55,15 @@ public final class MagicTouchRuntime {
     public internal(set) var conflicts: [Conflict] = []
     /// The state of the debug simulation, for the status file.
     public internal(set) var debugSimulation: String?
+    /// The device manager (live input only): hot-plug, sleep/wake and the watchdog.
+    @ObservationIgnored public let deviceManager: DeviceManager?
+    /// The keyboard tap for "ignore after typing" (app only, docs/09 §5).
+    @ObservationIgnored public let keyMonitor: KeyActivityMonitor?
+    /// Why the engine is held without the user pausing it: sleep, fast user switching, screen
+    /// lock (docs/09 §6).
+    public internal(set) var suspensions: Set<Suspension> = []
+    /// How many devices the watchdog restarted.
+    public internal(set) var watchdogRestarts = 0
 
     // MARK: State
 
@@ -88,6 +97,10 @@ public final class MagicTouchRuntime {
     @ObservationIgnored var pauseTask: Task<Void, Never>?
     @ObservationIgnored var statusDirty = true
     @ObservationIgnored var deviceMonitor: DeviceEventMonitor?
+    @ObservationIgnored var wakeCheckTask: Task<Void, Never>?
+    @ObservationIgnored var lastWatchdogActivity: UInt64 = 0
+    @ObservationIgnored var lastProfileKey: String?
+    @ObservationIgnored var lastDeviceNames: [String]?
     @ObservationIgnored var started = false
     @ObservationIgnored let startedAt = Date()
     @ObservationIgnored let logger = Logger(subsystem: "com.magictouch.app", category: "runtime")
@@ -109,22 +122,26 @@ public final class MagicTouchRuntime {
         config = ConfigStore(
             url: options.configURL, allowsWriting: options.allowsConfigWrites, environment: environment)
         let claimCell = options.claimCell ?? ClaimStateCell()
+        let keyCell = KeyActivityCell()
+        keyMonitor = options.suppressesEvents ? KeyActivityMonitor(cell: keyCell, marker: MagicTouchMarker) : nil
         switch options.source {
         case .manual:
             let clock = ManualClock(start: 0)
             manualClock = clock
             engine = GestureEngine(clock: clock, autoTick: false, claimState: claimCell)
             touchSource = nil
+            deviceManager = nil
         case .live:
             manualClock = nil
-            engine = GestureEngine(claimState: claimCell)
+            engine = GestureEngine(claimState: claimCell, keyActivity: keyCell)
             let manager = DeviceManager(provider: MultitouchBridge.shared)
             touchSource = manager
-            deviceMonitor = DeviceEventMonitor.forwarding(to: manager)
+            deviceManager = manager
         case .touchSource(let source):
             manualClock = nil
-            engine = GestureEngine(claimState: claimCell)
+            engine = GestureEngine(claimState: claimCell, keyActivity: keyCell)
             touchSource = source
+            deviceManager = nil
         }
         if options.suppressesEvents {
             let debugClaim = debugClaim
@@ -141,6 +158,9 @@ public final class MagicTouchRuntime {
         frontmost = FrontmostAppObserver(override: options.frontmostOverride)
         activity = ActivityLog(fileURL: options.logFileURL)
         restoreState()
+        if deviceManager != nil {
+            deviceMonitor = DeviceEventMonitor { [weak self] event in self?.handleSystemEvent(event) }
+        }
     }
 
     // MARK: Lifecycle
@@ -164,7 +184,11 @@ public final class MagicTouchRuntime {
         permissions.onChange = { [weak self] _ in self?.permissionsChanged() }
         permissionsChanged()
         startSuppressorIfPossible()
-        frontmost.onChange = { [weak self] _ in self?.pushContext() }
+        frontmost.onChange = { [weak self] _ in
+            self?.pushContext()
+            self?.logProfilesIfChanged()
+            self?.statusDirty = true
+        }
         frontmost.start()
 
         await pushContextNow()
@@ -188,6 +212,8 @@ public final class MagicTouchRuntime {
         statusTask?.cancel()
         statusTask = nil
         pauseTask?.cancel()
+        wakeCheckTask?.cancel()
+        keyMonitor?.stop()
         config.stopWatching()
         frontmost.stop()
         deviceMonitor?.stop()

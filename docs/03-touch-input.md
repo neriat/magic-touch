@@ -123,7 +123,7 @@ Mapping `MTTouchState` to `TouchPhase`:
 
 - `position` is normalized: **x = 0 at the left edge and 1 at the right edge. y = 0 at the bottom (the edge nearest the user) and 1 at the top (the edge nearest the screen).**
 - Zones in config use the **same convention**, so "Top Edge" means `y ∈ [0.8, 1.0]`.
-- UI canvases flip y when drawing. SwiftUI's origin is top-left. `TrackpadCanvas` owns this conversion in **one helper**: `func viewPoint(_ p: SIMD2<Float>, in size: CGSize) -> CGPoint`.
+- Any UI canvas (Phase 2) must flip y when drawing, because SwiftUI's origin is top-left. Keep this conversion in **one helper**, such as `func viewPoint(_ p: SIMD2<Float>, in size: CGSize) -> CGPoint`.
 - Aspect ratio: draw the pad using `surfaceSizeMM` when it is available, for example about 160 × 100 mm on a 16" MacBook Pro or about 160 × 115 mm on a Magic Trackpad. Fall back to 16:10.
 - Distances in thresholds are expressed in **normalized units of the shorter axis**, so behavior is similar across trackpad sizes. Store `minorAxisScale = min(w,h) / max(w,h)` per device, and convert with `distanceNorm(a, b, device)`. Document this helper in `TouchCore`.
 - An optional per-device calibration lets the user swap or invert axes. It should never be needed, but it is cheap insurance against a future layout change.
@@ -134,7 +134,7 @@ Responsibilities:
 - Enumerate devices at start. Start every device, or only the devices the user enabled in Settings ▸ Devices.
 - **Hot-plug:** Use `IOServiceAddMatchingNotification` for `AppleMultitouchDevice` (`kIOFirstMatchNotification` and `kIOTerminatedNotification`). On any change, debounce for 500 ms, then re-enumerate with `MTDeviceCreateList`. Stop removed devices and start new ones. This covers a Bluetooth Magic Trackpad connecting or disconnecting.
 - **Sleep/wake:** On `NSWorkspace.didWakeNotification`, wait 1 s, then stop, re-enumerate and start all devices. Devices often stop delivering frames after sleep.
-- **Watchdog:** If a device is reported running and the user is clearly using the trackpad, but no frame arrives for 10 s, restart that device. "Clearly using the trackpad" means the event tap sees `scrollWheel` or `gesture` events from it. Log this event. A CGEvent does not say which trackpad produced it, so a restart happens only when **every** running device has been silent for 10 s. The check runs only when activity is reported (`DeviceManager.noteTrackpadActivity()`), so it costs nothing while idle. The event tap that reports activity arrives in M5; until then the watchdog is dormant.
+- **Watchdog:** If a device is reported running and the user is clearly using the trackpad, but no frame arrives for 10 s, restart that device. "Clearly using the trackpad" means the event tap sees `scrollWheel` or `gesture` events from it. Log this event. A CGEvent does not say which trackpad produced it, so a restart happens only when **every** running device has been silent for 10 s. The check runs only when activity is reported (`DeviceManager.noteTrackpadActivity()`), so it costs nothing while idle. Since M5 the app's event tap reports activity: an unmarked scroll with a scroll phase or a gesture-family event (mouse wheels and momentum don't count), checked once a second ([09 §12](09-system-integration.md#12-implementation-notes-m5)). Each restart is a `STATE` log line.
 - Expose `devices: [DeviceInfo]` (observable on the main actor) and `frames: AsyncStream<TouchFrame>`, which merges all devices.
 
 ```swift
@@ -154,7 +154,7 @@ public struct DeviceInfo: Sendable, Identifiable, Hashable {
 `mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10] [--list]` (`make dump`). M3 moved the M1 `mtdump` executable into `mtctl` unchanged ([13 §2](13-cli-and-verification.md#2-commands)).
 
 - It prints one line per frame: `t=… dev=… n=2 [#3 (0.81,0.42) v=(0.0,1.2) s=0.9] …`.
-- `--record` writes the `.mtrec` format defined in [08 §6](08-playground.md#6-recording-format).
+- `--record` writes the `.mtrec` format defined in [13 §10](13-cli-and-verification.md#10-recording-format-mtrec).
 - It is used in M1 to validate the bridge before any UI exists, and later to capture test fixtures.
 
 ## 7. Failure modes
@@ -164,7 +164,7 @@ public struct DeviceInfo: Sendable, Identifiable, Hashable {
 | Framework is missing | `dlopen` returns NULL | Issue: "Touch input unavailable." Disable the engine. The UI still works for editing. |
 | A symbol is missing | `dlsym` returns NULL | Same as above, and the issue names the missing symbol. |
 | Layout mismatch | Sanity check (§2) | Same as above. Suggest updating the app. |
-| No devices | Empty list | Show "No trackpad found" in the Playground. Keep watching hot-plug. |
+| No devices | Empty list | Issue: "No trackpad found" in the menu and in `mtctl doctor`. Keep watching hot-plug. |
 | A device stops sending frames | Watchdog | Restart the device. Log it. |
 | Input Monitoring is required (future macOS) | Devices start, but no frames arrive while the HID tap sees trackpad activity | Show the permission prompt for Input Monitoring. See [09](09-system-integration.md). |
 

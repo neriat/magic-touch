@@ -114,8 +114,8 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 
 ## 5. Secure Input and typing detection
 
-- `IsSecureEventInputEnabled()` (Carbon) is polled at 1 Hz, but only while an action needs it. Its state is shown in the Playground header. Key actions are skipped with `secureInput` when it is on.
-- "Ignore after typing" uses a listen-only `CGEventTap` on `keyDown`, which needs Input Monitoring. Each keydown writes a timestamp to an atomic. The engine reads that atomic through `EngineContext.lastKeyDown`.
+- `IsSecureEventInputEnabled()` (Carbon) is checked when a key action is about to post (no polling). Its state is shown in `mtctl doctor`. Key actions are skipped with `secureInput` when it is on, and the log line says so.
+- "Ignore after typing" uses a listen-only `CGEventTap` on `keyDown`, which needs Input Monitoring. Each keydown writes a timestamp to an atomic (`KeyActivityCell`). The engine reads that atomic when a session begins (§12).
 
 ## 6. Sleep/wake and device changes
 
@@ -126,7 +126,7 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 | `NSWorkspace.sessionDidResignActiveNotification` (fast user switching) | Pause the engine and the tap |
 | `sessionDidBecomeActiveNotification` | Resume |
 | IOKit hot-plug | Re-enumerate devices |
-| Screen lock (`com.apple.screenIsLocked` distributed notification) | Pause actions. Recognition continues for the Playground only |
+| Screen lock (`com.apple.screenIsLocked` distributed notification) | Pause the engine (no recognition, no actions) until `com.apple.screenIsUnlocked` |
 
 ## 7. Frontmost app
 
@@ -142,16 +142,18 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 - **Single instance:** on launch, if another instance with the same bundle ID is running, activate it and quit.
 - **URL scheme** `magictouch://`, used for automation and docs links:
   - `magictouch://toggle` toggles the global enable
-  - `magictouch://pause?minutes=15` pauses
-  - `magictouch://playground` opens the Playground
-  - `magictouch://rule/<uuid>` opens the editor for a rule
-  - `magictouch://import?url=…` asks for confirmation before importing
+  - `magictouch://pause?minutes=15` pauses (1–1440 minutes; 15 when `minutes` is missing)
+  - `magictouch://resume` ends a pause
+  - `magictouch://reload` reloads the config
+  - `magictouch://request-accessibility` shows the system Accessibility prompt (`mtctl doctor --fix`)
+  - Debug builds only: `magictouch://debug/simulate?…` ([13 §9](13-cli-and-verification.md#9-implementation-notes-m4))
+  - Phase 2: `magictouch://rule/<uuid>` opens the editor for a rule; `magictouch://import?url=…` asks for confirmation before importing
 
 ## 10. Privacy
 
 - The app makes no network requests except Sparkle update checks. Sparkle's system profiling is **disabled**.
 - Logs never contain AppleScript or shell sources at `info` level. They are included only at `debug`.
-- The diagnostics export contains config (scripts redacted unless the user ticks "include scripts"), device info, OS version, the last 2 h of the unified log for the subsystem (`OSLogStore`), and the permission states.
+- The diagnostics export (`mtctl doctor --export`, §12) contains config (scripts redacted unless `--include-scripts`), device info, OS version, the last 2 h of the unified log for the subsystem, and the permission states.
 
 ## 11. Implementation notes (M4)
 
@@ -166,3 +168,27 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 - `SystemGestureReader` reads the whole table above, plus `TrackpadFiveFingerPinchGesture` and `TrackpadCornerSecondaryClick`. A key missing from both domains means the user never changed it, so the macOS default applies (four-finger swipes, pinches, Notification Center, smart zoom, pinch, rotate and secondary click on; three-finger gestures, three-finger drag, corner click and tap to click off). `SystemGesture` (now in `ConfigModel`, with `kind` and `settingsPath`) marks as **suppressible** only the app-level ones Magic Touch really swallows: two-finger pinch and rotate, secondary click and tap to click. Look up, smart zoom, three-finger drag and every Dock gesture are not.
 - The settings are read when the config loads or reloads (and by every `mtctl validate`/`doctor`), not on app activation: an `LSUIElement` app rarely becomes active. Reload the config (menu or `magictouch://reload`) after changing them.
 - **Starter Pack (first launch, `mtctl init`):** a rule that would duplicate an enabled built-in gesture Magic Touch can't suppress is written disabled, and the log (or `init`) says which and why (`StarterPack.build(system:)`). With the default settings nothing is turned off; with Look up on a three-finger tap, Middle Click is.
+
+## 12. Implementation notes (M5)
+
+**Frontmost app and profiles (§7)** — `FrontmostAppObserver` feeds the engine context on every activation. `CompiledRuleSet.profileActivity(frontmost:)` resolves the active profiles the same way the engine does (docs/04 §13); the runtime logs `STATE  Profiles for <bundle ID>: …` when the set changes (not on every app switch), and the status file has `frontmost` and `profiles` (`{active, disabledBy}`).
+
+**Secure Input and typing (§5)**
+- Secure Input is checked when a key action posts; the action is skipped with `secureInput` (the log's `FIRED` line says "Secure Input is on"). Clicks and media keys still run.
+- `KeyActivityMonitor` (`SystemIntegration`) is a listen-only `.cgSessionEventTap` on `keyDown` on its own thread; the callback ignores Magic Touch's own events (marker) and does one atomic store of `CLOCK_UPTIME_RAW` seconds. It runs only while `settings.ignoreAfterTypingMs > 0` (it starts and stops with config reloads). If it can't be created, the issue "Ignore-after-typing is on, but the keyboard tap can't start" points to System Settings ▸ Privacy & Security ▸ Input Monitoring. `mtctl` never runs it.
+- `GestureEngine(keyActivity:)` reads the cell at each frame and converts it to the frame timebase with the same offset the ticks use; a session that begins less than `ignoreAfterTypingMs` after the last key press is ignored (`ignoredAfterTyping`).
+
+**Sleep, wake, user switching, screen lock (§6)** — `DeviceEventMonitor` reports all of them (plus hot-plug); `MagicTouchRuntime.handleSystemEvent(_:)` handles them and writes one `STATE` line each.
+- Sleep, fast user switching and screen lock are **suspensions**: the engine context is paused and `GestureEngine.reset()` drops the session in progress, pending double-taps and deferred taps without firing, and clears the claim. Fast user switching also stops the event tap (restarted on return). The status file lists them in `suspended`.
+- Wake: the device manager restarts the devices after 1 s; 1.5 s after wake the runtime checks the event tap (`CGEvent.tapIsEnabled`, re-enabling it if needed) and logs `STATE  After wake: Built-in Trackpad running; event tap running (hid level)`.
+- Hot-plug: `STATE  Trackpad connected or disconnected; re-enumerating devices`, then `STATE  Devices: …` when the list changes.
+- Screen lock pauses recognition as well as actions (the Playground that needed recognition while locked is gone).
+- Watchdog ([03 §5](03-touch-input.md#5-devicemanager-touchcore--systemintegration-glue)): the event tap stamps "trackpad activity" (an unmarked scroll with a scroll phase, or a gesture-family event; mouse wheels and momentum don't count) in an atomic. The runtime's 1-second status loop passes fresh activity (newer than the last check, at most 2 s old) to `DeviceManager.noteTrackpadActivity()`, which restarts devices that have all been silent for 10 s; each restart is a `STATE  Watchdog: …` line and counts in the status file (`watchdog.restarts`).
+
+**Tap to click (§4)** — the runtime reads `Clicking` from the built-in gestures when the config loads and passes it as `EngineContext.tapToClick`. With tap to click off, taps make no click, so tap and tip-tap claims don't suppress clicks (tip-taps still suppress scrolling and gestures). The status file and `mtctl doctor` show it.
+
+**Login item (§8)** — the menu's Launch at Login reflects `SMAppService.mainApp.status`: approved or waiting for approval shows checked; while it waits, the menu adds "Approve Launch at Login in System Settings…" (and toggling it on opens System Settings ▸ General ▸ Login Items), and the app re-reads the state every 3 s until it changes. The status file (`loginItem`: `enabled`, `requiresApproval`, `notRegistered`, `notFound`) and `mtctl doctor` show it; a copy outside `/Applications` (a Debug build) reports `notFound`. `settings.launchAtLogin` in the config is **not applied** in v1.0: the app never changes the login item on its own, only from the menu (deviation from 06 §2, where it was "mirrored"; a hand-edited config should not register login items).
+
+**Single instance and URL scheme (§9)** — at launch the app looks for another running app with its bundle ID (another copy, such as an installed release next to a Debug build), activates it and exits. `URLCommand` parses the URLs (pure, unit-tested); the runtime performs toggle, pause, resume and reload, and logs ignored URLs. `mtctl simulate --via-app` sends its debug URL to the running copy (`open -a <bundlePath from the status file>`), so an installed copy that Launch Services prefers is never launched by mistake; `scripts/e2e.sh` does the same with `open -g -a`.
+
+**Diagnostics (§10)** — `mtctl doctor --export <path.zip|folder> [--include-scripts] [--log-hours 2]` writes a zip (`ditto`, no resource forks) with `doctor.txt`/`doctor.json` (permissions, devices, app state), `system.txt` (macOS, model, versions), `config.json` (every AppleScript `source` and shell `command`, at any depth, replaced by `<redacted: N characters>`), `status.json` (script output redacted), `magictouch.log` and `unified.log`. The unified log comes from `/usr/bin/log show --last 2h --predicate 'subsystem == "com.magictouch.app"'` rather than `OSLogStore`, because `OSLogStore.local()` needs privileges `mtctl` doesn't have (deviation).

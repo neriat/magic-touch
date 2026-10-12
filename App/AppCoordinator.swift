@@ -10,24 +10,26 @@ import UserNotifications
 import os
 
 /// A thin wrapper around ``MagicTouchRuntime`` (docs/02 §3): it adds the menu bar, the HUD,
-/// haptics, the first-launch flow and the Live View window, all driven by the runtime's events.
+/// haptics and the first-launch flow, all driven by the runtime's events.
 @MainActor
 @Observable
 final class AppCoordinator {
     /// The working product.
     let runtime: MagicTouchRuntime
-    /// The touch source the Live View mirrors.
-    let touchSource: any TouchSource
     /// True for 0.5 s after a rule fires (the menu-bar icon flashes).
     private(set) var isFlashing = false
-    /// Whether the app launches at login.
-    private(set) var launchesAtLogin = false
+    /// The login item's state (docs/09 §8).
+    private(set) var loginItem = LoginItem.State.notRegistered
+
+    /// Whether the app launches at login (approved or waiting for approval).
+    var launchesAtLogin: Bool { loginItem == .enabled || loginItem == .requiresApproval }
 
     @ObservationIgnored private let isUITest: Bool
     @ObservationIgnored private let hud = HUDController()
     @ObservationIgnored private var flashTask: Task<Void, Never>?
     @ObservationIgnored private var lastStepHaptic = ContinuousClock.now - .seconds(1)
     @ObservationIgnored private var debugSimulationRunning = false
+    @ObservationIgnored private var approvalTask: Task<Void, Never>?
     @ObservationIgnored private let requestsAccessibility: Bool
 
     private static let didPromptKey = "MTDidPromptAccessibility"
@@ -47,17 +49,18 @@ final class AppCoordinator {
             options.statusFileURL = nil
             options.reportsPermissionIssues = false
             runtime = MagicTouchRuntime(options: options)
-            touchSource = fake
         } else {
-            runtime = MagicTouchRuntime(options: .app(version: version, stateStore: .standard))
-            touchSource = runtime.touchSource ?? FakeTouchSource.demo(loops: false, autoplay: false)
+            var options = MagicTouchRuntime.Options.app(version: version, stateStore: .standard)
+            options.loginItemState = { LoginItem.state }
+            runtime = MagicTouchRuntime(options: options)
         }
     }
 
     /// Starts the runtime and the first-launch flow.
     func start() {
         runtime.onEvent = { [weak self] event in self?.handle(event) }
-        launchesAtLogin = isUITest ? false : LoginItem.isEnabled
+        loginItem = isUITest ? .notRegistered : LoginItem.state
+        if loginItem == .requiresApproval { watchApproval() }
         Task {
             await runtime.start()
             runtime.permissions.observeActivation()
@@ -154,15 +157,15 @@ final class AppCoordinator {
         }
     }
 
-    /// Handles `magictouch://…` URLs: `request-accessibility`, `reload` and, in Debug builds only,
-    /// `debug/simulate` (docs/13 §9). The rest arrive in M5.
+    /// Handles `magictouch://…` URLs (docs/09 §9): `toggle`, `pause?minutes=N`, `resume`,
+    /// `reload`, `request-accessibility` and, in Debug builds only, `debug/simulate` (docs/13 §9).
     func open(_ url: URL) {
-        guard url.scheme == "magictouch" else { return }
-        switch url.host() ?? url.path() {
-        case "request-accessibility": requestAccessibility()
-        case "reload": runtime.reloadConfig()
-        case "debug": debugCommand(url)
-        default: Log.app.notice("Unknown URL \(url.absoluteString, privacy: .public)")
+        let command = URLCommand(url: url)
+        Log.app.info("URL \(url.absoluteString, privacy: .public)")
+        switch command {
+        case .requestAccessibility: requestAccessibility()
+        case .debug(let url): debugCommand(url)
+        default: runtime.perform(command)
         }
     }
 
@@ -180,7 +183,7 @@ final class AppCoordinator {
             Task {
                 _ = await runtime.runDebugSimulation(
                     frames: request.frames(), configURL: URL(fileURLWithPath: request.configPath),
-                    traits: request.device.traits)
+                    traits: request.device.traits, frontmost: request.frontmost)
                 debugSimulationRunning = false
             }
         #else
@@ -215,18 +218,54 @@ final class AppCoordinator {
         case .openConfig: openConfig()
         case .openLog: showLog()
         case .relaunch: relaunch()
+        case .openInputMonitoringSettings: PermissionCenter.openInputMonitoringSettings()
+        case .openLoginItems: LoginItem.openSystemSettings()
         case .none: break
         }
     }
 
-    /// Turns launch at login on or off.
+    /// Turns launch at login on or off (docs/09 §8). When macOS wants the user's approval, the
+    /// menu says so and offers System Settings ▸ General ▸ Login Items.
     func setLaunchAtLogin(_ enabled: Bool) {
         do {
             try LoginItem.set(enabled)
         } catch {
             Log.app.error("Launch at login: \(String(describing: error), privacy: .public)")
+            runtime.activity.write("STATE", "Launch at login could not be changed: \(error.localizedDescription)")
         }
-        launchesAtLogin = LoginItem.isEnabled
+        refreshLoginItem()
+        runtime.activity.write("STATE", "Launch at login: \(loginItem.summary)")
+        if loginItem == .requiresApproval {
+            LoginItem.openSystemSettings()
+            watchApproval()
+        }
+    }
+
+    /// While the login item waits for approval, re-reads it every 3 s (for up to 10 minutes).
+    private func watchApproval() {
+        approvalTask?.cancel()
+        approvalTask = Task { [weak self] in
+            for _ in 0..<200 {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, !Task.isCancelled else { return }
+                self.refreshLoginItem()
+                if self.loginItem != .requiresApproval {
+                    self.runtime.activity.write("STATE", "Launch at login: \(self.loginItem.summary)")
+                    return
+                }
+            }
+        }
+    }
+
+    /// Re-reads the login item (the user may approve it in System Settings at any time).
+    func refreshLoginItem() {
+        guard !isUITest else { return }
+        loginItem = LoginItem.state
+    }
+
+    /// Opens System Settings ▸ General ▸ Login Items.
+    func openLoginItems() {
+        LoginItem.openSystemSettings()
     }
 
     private func relaunch() {

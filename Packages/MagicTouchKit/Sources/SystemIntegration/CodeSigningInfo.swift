@@ -44,8 +44,45 @@ public struct CodeSigningInfo: Sendable, Hashable, Codable {
 
 /// Launch at login through `SMAppService.mainApp` (docs/09 §8).
 public enum LoginItem {
-    /// Whether the app is registered to launch at login.
-    @MainActor public static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
+    /// The login item's state.
+    public enum State: String, Sendable, Codable {
+        /// Registered and allowed.
+        case enabled
+        /// Registered, but the user must approve it in System Settings ▸ General ▸ Login Items.
+        case requiresApproval
+        /// Not registered.
+        case notRegistered
+        /// The system can't find the app (for example a build in an unusual location).
+        case notFound
+
+        /// A phrase for the menu, the log and `mtctl doctor`.
+        public var summary: String {
+            switch self {
+            case .enabled: "on"
+            case .requiresApproval: "waiting for approval in System Settings ▸ General ▸ Login Items"
+            case .notRegistered: "off"
+            case .notFound: "unavailable (the system can't find this copy of the app)"
+            }
+        }
+    }
+
+    /// The current state of the running app's login item.
+    @MainActor public static var state: State {
+        switch SMAppService.mainApp.status {
+        case .enabled: .enabled
+        case .requiresApproval: .requiresApproval
+        case .notFound: .notFound
+        default: .notRegistered
+        }
+    }
+
+    /// Whether the app is registered to launch at login (approved or waiting for approval).
+    @MainActor public static var isEnabled: Bool { state == .enabled || state == .requiresApproval }
+
+    /// Opens System Settings ▸ General ▸ Login Items.
+    @MainActor public static func openSystemSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
 
     /// Registers or unregisters the app.
     @MainActor public static func set(_ enabled: Bool) throws {

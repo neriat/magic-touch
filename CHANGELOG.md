@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **M5 — Profiles & system robustness.** Per-app profiles are reported everywhere: the status
+  file (`frontmost`, `profiles`), `mtctl simulate` (`frontmost …, profiles: …`), `mtctl doctor`
+  and a `STATE` log line when the active set changes; `simulate --via-app --frontmost` drives
+  them inside the app. The URL scheme is complete: `magictouch://toggle`, `pause?minutes=N`,
+  `resume` and `reload` (debug routes stay Debug-only), and the app is single-instance. Pause
+  shows "Paused until …" in the menu and `pausedUntil` in the status file and doctor. Launch at
+  Login handles `requiresApproval` (menu item to System Settings ▸ Login Items, status file,
+  doctor). Sleep/wake, fast user switching and screen lock suspend and reset the engine (wake
+  re-checks the event tap); device changes are logged; the device watchdog now runs, fed by the
+  event tap's trackpad activity. Ignore-after-typing runs a listen-only keyboard tap (Input
+  Monitoring) when `ignoreAfterTypingMs` > 0. Click suppression follows the system tap-to-click
+  setting. `mtctl doctor --export` writes a diagnostics zip (scripts redacted unless
+  `--include-scripts`). e2e: 27 cases (Safari-only rule, disable-in-apps, pause URL, profiles
+  via the app).
 - **M4 — Zones, continuous gestures & scroll suppression.** New recognizers: slide (continuous
   steps, invert, acceleration, early claims in zones), pinch and rotate (discrete or continuous,
   never waiting on each other) and tip-tap (left/right, repeatable); zone modes start, stay and
@@ -21,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now run). `mtctl simulate` gains pinch, rotate and tip-tap phrases, `--hold` and (Debug app)
   `--via-app`; `mtctl probe scroll` and test-marked events in `watch-events` support the new
   e2e suppression case. `scripts/e2e.sh` now has 22 cases.
+
+### Removed
+- The Playground and the Live View: the "Live View…" menu item (⇧⌘L), its window and the
+  `MagicTouchUI` package target (`TrackpadCanvas`, `PlaygroundView`/`PlaygroundModel`). The
+  Playground and the Gesture Trainer are dropped from the product, Phase 2 included; the `.mtrec`
+  format moved from docs/08 (deleted) to docs/13 §10. Recording (`mtctl dump --record`), `listen`
+  and `replay` are unchanged.
 
 ### Fixed
 - `make build` and `make test-ui` regenerate the Xcode project first (`xcodegen generate

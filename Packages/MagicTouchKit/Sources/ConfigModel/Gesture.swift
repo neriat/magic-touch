@@ -154,7 +154,7 @@ public enum Direction: String, Codable, Sendable, Hashable, CaseIterable {
         return order[sector]
     }
 
-    /// An arrow for the Playground and logs.
+    /// An arrow for `mtctl` output and logs.
     public var symbol: String {
         switch self {
         case .up: "↑"

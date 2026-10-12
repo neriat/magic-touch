@@ -1,17 +1,15 @@
 import AppKit
-import MagicTouchUI
 import SwiftUI
-import TouchCore
 import os
 
-/// The app entry point: the v1.0 menu-bar agent (docs/07 §0). It has no main window; the only
-/// window is the frozen M1 Live View.
+/// The app entry point: the v1.0 menu-bar agent (docs/07 §0). It has no windows.
 @main
 struct MagicTouchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var coordinator: AppCoordinator
 
     init() {
+        SingleInstance.quitIfAnotherIsRunning()
         let coordinator = AppCoordinator()
         coordinator.start()
         AppDelegate.coordinator = coordinator
@@ -26,11 +24,6 @@ struct MagicTouchApp: App {
             MenuBarIcon(coordinator: coordinator)
         }
         .menuBarExtraStyle(.menu)
-
-        Window("Live View", id: WindowID.liveView) {
-            LiveViewWindow(source: coordinator.touchSource)
-        }
-        .defaultSize(width: 760, height: 560)
     }
 }
 
@@ -54,20 +47,19 @@ struct MenuBarIcon: View {
     }
 }
 
-/// The Live View window: the frozen M1 trackpad mirror. While it is open the app has a Dock
-/// icon (docs/07 §0.2).
-struct LiveViewWindow: View {
-    let source: any TouchSource
-
-    var body: some View {
-        PlaygroundView(source: source)
-            .onAppear {
-                NSApp.setActivationPolicy(.regular)
-                NSApp.activate()
-            }
-            .onDisappear {
-                NSApp.setActivationPolicy(.accessory)
-            }
+/// One Magic Touch at a time (docs/09 §9): a second copy activates the first and quits.
+enum SingleInstance {
+    @MainActor
+    static func quitIfAnotherIsRunning() {
+        guard !CommandLine.arguments.contains("--uitest"), let bundleID = Bundle.main.bundleIdentifier else { return }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != me && !$0.isTerminated }
+        guard let other = others.first else { return }
+        let path = other.bundleURL?.path ?? "?"
+        Log.app.notice("Already running (pid \(other.processIdentifier), \(path, privacy: .public)); quitting")
+        other.activate()
+        exit(0)
     }
 }
 
@@ -80,12 +72,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for url in urls { AppDelegate.coordinator?.open(url) }
         }
     }
-}
-
-/// Identifiers of the app's SwiftUI windows.
-enum WindowID {
-    /// The Live View (the frozen M1 finger view).
-    static let liveView = "live-view"
 }
 
 /// Loggers for the app target (subsystem `com.magictouch.app`).

@@ -5,7 +5,7 @@ import Foundation
 public enum EngineOutput: Sendable {
     /// A rule fired (discrete) or stepped (continuous).
     case gesture(GestureEvent)
-    /// The live session state, for the Playground. At most one per frame.
+    /// The live session state, for `mtctl` and tests. At most one per frame.
     case snapshot(EngineSnapshot)
     /// Sessions, failures, claims and deferrals, for the event log.
     case diagnostic(EngineDiagnostic)
