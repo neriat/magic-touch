@@ -469,11 +469,40 @@ def render_page(stem: str, md: str) -> str:
     return TEMPLATE.format(title=html.escape(full_title), nav=nav, body=body)
 
 
+def changelog_section(version: str) -> str | None:
+    """The body of `## [version]` in CHANGELOG.md (Keep a Changelog), without its heading."""
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    heading = re.compile(r"^## \[" + re.escape(version) + r"\]", re.M)
+    match = heading.search(text)
+    if not match:
+        return None
+    body = text[match.end() :].split("\n", 1)[1] if "\n" in text[match.end() :] else ""
+    following = re.search(r"^## \[", body, re.M)
+    if following:
+        body = body[: following.start()]
+    body = re.sub(r"^\[[^\]]+\]: .*$", "", body, flags=re.M)
+    return body.strip() + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", default="build/site", help="output directory (default: build/site)")
     parser.add_argument("--appcast", help="an appcast.xml to publish at <out>/appcast.xml")
+    parser.add_argument(
+        "--release-notes",
+        metavar="VERSION",
+        help="print the CHANGELOG.md section for VERSION (Markdown) to stdout and exit; used by release.yml",
+    )
+    parser.add_argument("--html", action="store_true", help="with --release-notes: print an HTML fragment")
     args = parser.parse_args()
+
+    if args.release_notes:
+        notes = changelog_section(args.release_notes)
+        if notes is None:
+            print(f"build-docs: CHANGELOG.md has no [{args.release_notes}] section", file=sys.stderr)
+            return 1
+        print(markdown_to_html(notes)[0] if args.html else notes)
+        return 0
 
     out = Path(args.out)
     if not out.is_absolute():

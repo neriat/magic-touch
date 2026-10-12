@@ -1,0 +1,255 @@
+name: Release
+
+# docs/10 §6–§8. A `v*` tag builds, signs, notarizes and publishes Magic Touch:
+#   DMG → GitHub Release (notes from CHANGELOG.md + SHA-256) → appcast on gh-pages → Homebrew cask.
+# Every step that needs a secret is skipped with a notice when that secret is missing; without
+# the Developer ID certificate the release is created as a draft holding an unsigned DMG.
+#
+# `dry-run` (workflow_dispatch, or a pull request that touches the release pipeline) builds an
+# unsigned, ad-hoc signed DMG and uploads it as an artifact. It needs no secrets.
+#
+# Secrets: DEVELOPER_ID_CERT_P12 (base64 .p12), DEVELOPER_ID_CERT_PASSWORD, KEYCHAIN_PASSWORD,
+#   APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID, APPSTORE_API_KEY_P8 (the .p8 contents),
+#   SPARKLE_ED_PRIVATE_KEY, HOMEBREW_TAP_TOKEN.
+# Variables: SPARKLE_PUBLIC_KEY (optional; else Config/Base.xcconfig's MT_SPARKLE_PUBLIC_KEY).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release.sh
+      - scripts/make-dmg.sh
+      - scripts/notarize.sh
+      - scripts/update-cask.sh
+      - scripts/dmg/**
+      - Config/ExportOptions.plist
+      - project.yml
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SPARKLE_VERSION: "2.10.0" # matches Config/Package.resolved
+
+jobs:
+  dry-run:
+    name: Dry run (unsigned DMG)
+    if: github.event_name != 'push'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      CI: "true"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select the newest Xcode 26
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Install tools
+        run: brew install xcodegen create-dmg
+
+      - name: Release build (ad hoc)
+        run: scripts/release.sh --sign adhoc --build "${{ github.run_number }}"
+
+      - name: DMG
+        run: scripts/make-dmg.sh
+
+      - name: Verify the DMG
+        run: |
+          DMG="$(ls build/release/MagicTouch-*-unsigned.dmg)"
+          hdiutil verify "$DMG"
+          mkdir -p build/mnt
+          hdiutil attach -nobrowse -readonly -mountpoint build/mnt "$DMG"
+          ls -la build/mnt
+          ARCHS="$(lipo -archs "build/mnt/Magic Touch.app/Contents/MacOS/Magic Touch")"
+          echo "lipo -archs: $ARCHS"
+          hdiutil detach build/mnt
+          test "$ARCHS" = "arm64"
+          echo "::notice::Dry run: $(basename "$DMG") is ad-hoc signed and NOT FOR DISTRIBUTION (sha256 $(cat "$DMG.sha256"))"
+
+      - name: Upload the DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: MagicTouch-unsigned-dmg
+          path: |
+            build/release/MagicTouch-*-unsigned.dmg
+            build/release/MagicTouch-*-unsigned.dmg.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Release ${{ github.ref_name }}
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: write # GitHub Release and the gh-pages branch
+      actions: write # start pages.yml after the appcast changed
+    env:
+      CI: "true"
+      HAVE_CERT: ${{ secrets.DEVELOPER_ID_CERT_P12 != '' && secrets.DEVELOPER_ID_CERT_PASSWORD != '' }}
+      HAVE_NOTARY: ${{ secrets.APPSTORE_API_KEY_ID != '' && secrets.APPSTORE_API_ISSUER_ID != '' && secrets.APPSTORE_API_KEY_P8 != '' }}
+      HAVE_SPARKLE: ${{ secrets.SPARKLE_ED_PRIVATE_KEY != '' }}
+      HAVE_TAP: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+      MT_SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Version from the tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag $GITHUB_REF_NAME is not vX.Y.Z"; exit 1; }
+          echo "VERSION=$VERSION" >>"$GITHUB_ENV"
+          echo "Releasing $VERSION (build ${{ github.run_number }})"
+          echo "Secrets: certificate=$HAVE_CERT notary=$HAVE_NOTARY sparkle=$HAVE_SPARKLE tap=$HAVE_TAP"
+
+      - name: Select the newest Xcode 26
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Install tools
+        run: brew install xcodegen create-dmg
+
+      - name: Import the Developer ID certificate
+        if: env.HAVE_CERT == 'true'
+        env:
+          CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+          PASSWORD="${KEYCHAIN_PASSWORD:-$(uuidgen)}"
+          echo "$CERT_P12" | base64 --decode >"$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | grep 'Developer ID Application' | head -1)"
+          TEAM="$(sed -E 's/.*\(([A-Z0-9]{10})\)".*/\1/' <<<"$IDENTITY")"
+          [[ -n "$TEAM" ]] || { echo "::error::no Developer ID Application identity in the certificate"; exit 1; }
+          echo "MT_TEAM_ID=$TEAM" >>"$GITHUB_ENV"
+          echo "MT_KEYCHAIN=$KEYCHAIN" >>"$GITHUB_ENV"
+          echo "Imported: $IDENTITY"
+
+      - name: Notice — no certificate
+        if: env.HAVE_CERT != 'true'
+        run: |
+          echo "::warning::DEVELOPER_ID_CERT_P12 / DEVELOPER_ID_CERT_PASSWORD are not set: building an ad-hoc signed DMG. Notarization, the appcast and the cask are skipped and the GitHub Release is a draft."
+
+      - name: Archive, export and verify
+        run: |
+          SIGN=adhoc
+          [[ "$HAVE_CERT" == true ]] && SIGN=developer-id
+          scripts/release.sh --sign "$SIGN" --version "$VERSION" --build "${{ github.run_number }}"
+
+      - name: DMG
+        run: |
+          scripts/make-dmg.sh
+          DMG="$(ls build/release/MagicTouch-"$VERSION"*.dmg)"
+          echo "DMG=$DMG" >>"$GITHUB_ENV"
+
+      - name: Notarize and staple
+        if: env.HAVE_CERT == 'true' && env.HAVE_NOTARY == 'true'
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+        run: |
+          scripts/notarize.sh "$DMG" --require
+          echo "NOTARIZED=true" >>"$GITHUB_ENV"
+
+      - name: Notice — no notarization
+        if: env.HAVE_CERT != 'true' || env.HAVE_NOTARY != 'true'
+        run: |
+          echo "::notice::Notarization skipped (needs the certificate and APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID, APPSTORE_API_KEY_P8)."
+
+      - name: GitHub Release
+        run: |
+          SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
+          echo "SHA256=$SHA" >>"$GITHUB_ENV"
+          python3 scripts/build-docs.py --release-notes "$VERSION" >build/release/notes.md \
+            || echo "See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)." >build/release/notes.md
+          {
+            echo
+            echo "**SHA-256** \`$(basename "$DMG")\`: \`$SHA\`"
+            if [[ "${NOTARIZED:-}" != true ]]; then
+              echo
+              echo "> ⚠ This DMG is not notarized; it is not for distribution."
+            fi
+          } >>build/release/notes.md
+          FLAGS=()
+          [[ "${NOTARIZED:-}" != true ]] && FLAGS+=(--draft)
+          gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" --title "Magic Touch $VERSION" \
+            --notes-file build/release/notes.md --verify-tag "${FLAGS[@]}"
+
+      - name: Appcast
+        if: env.HAVE_SPARKLE == 'true' && env.NOTARIZED == 'true'
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sparkle.tar.xz" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
+          mkdir -p "$RUNNER_TEMP/sparkle" && tar -xf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
+          mkdir -p build/appcast build/pages
+          cp "$DMG" build/appcast/
+          python3 scripts/build-docs.py --release-notes "$VERSION" --html \
+            >"build/appcast/$(basename "$DMG" .dmg).html" || true
+          if git fetch --depth 1 origin gh-pages; then
+            git worktree add build/pages origin/gh-pages --detach -f
+            [[ -f build/pages/appcast.xml ]] && cp build/pages/appcast.xml build/appcast/appcast.xml
+          else
+            git worktree add --orphan -b gh-pages build/pages -f
+          fi
+          echo "$SPARKLE_ED_PRIVATE_KEY" | "$RUNNER_TEMP/sparkle/bin/generate_appcast" --ed-key-file - \
+            --download-url-prefix "https://github.com/${{ github.repository }}/releases/download/$GITHUB_REF_NAME/" \
+            --link "https://github.com/${{ github.repository }}" --embed-release-notes --maximum-deltas 0 \
+            -o build/appcast/appcast.xml build/appcast
+          cp build/appcast/appcast.xml build/pages/appcast.xml
+          cd build/pages
+          git add appcast.xml
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "appcast: Magic Touch $VERSION"
+          git push origin HEAD:gh-pages
+          echo "APPCAST=true" >>"$GITHUB_ENV"
+
+      - name: Notice — no appcast
+        if: env.HAVE_SPARKLE != 'true' || env.NOTARIZED != 'true'
+        run: |
+          echo "::notice::Appcast skipped (needs SPARKLE_ED_PRIVATE_KEY and a notarized DMG)."
+
+      - name: Publish the docs and the appcast
+        if: env.APPCAST == 'true'
+        run: gh workflow run pages.yml --ref main || echo "::notice::could not start pages.yml"
+
+      - name: Homebrew cask
+        if: env.HAVE_TAP == 'true' && env.NOTARIZED == 'true'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: scripts/update-cask.sh "$VERSION" "$SHA256"
+
+      - name: Notice — no cask update
+        if: env.HAVE_TAP != 'true' || env.NOTARIZED != 'true'
+        run: |
+          echo "::notice::Cask update skipped (needs HOMEBREW_TAP_TOKEN and a notarized DMG)."
+
+      - name: Remove the temporary keychain
+        if: always() && env.MT_KEYCHAIN != ''
+        run: security delete-keychain "$MT_KEYCHAIN" || true
