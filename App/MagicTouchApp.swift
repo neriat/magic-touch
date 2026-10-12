@@ -18,7 +18,10 @@ struct MagicTouchApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(
+            isInserted: Binding(
+                get: { coordinator.showsMenuBarIcon }, set: { coordinator.setShowsMenuBarIcon($0) })
+        ) {
             MenuBarMenu()
                 .environment(coordinator)
         } label: {
@@ -26,21 +29,45 @@ struct MagicTouchApp: App {
         }
         .menuBarExtraStyle(.menu)
 
+        // The main window opens from the menu, or at launch when the menu-bar icon is hidden.
         Window("Magic Touch", id: "main") {
             MainWindow()
                 .environment(coordinator.editor)
+                .environment(coordinator)
         }
         .defaultSize(width: 1100, height: 720)
         .windowToolbarStyle(.unified)
+        .defaultLaunchBehavior(coordinator.showsWindowAtLaunch ? .presented : .suppressed)
+        .restorationBehavior(.disabled)
+        .commands { EditorCommands(coordinator: coordinator) }
+
+        // The onboarding wizard (docs/07 §7): first launch, or Help ▸ Show Onboarding.
+        Window("Welcome to Magic Touch", id: "onboarding") {
+            OnboardingView()
+                .environment(coordinator.editor)
+                .environment(coordinator)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(coordinator.showsOnboardingAtLaunch ? .presented : .suppressed)
+        .restorationBehavior(.disabled)
+
+        // Help ▸ Gesture Cheat Sheet.
+        Window("Gesture Cheat Sheet", id: "cheatsheet") {
+            CheatSheetView()
+                .environment(coordinator.editor)
+                .onAppear { WindowPolicy.windowOpened() }
+                .onDisappear { WindowPolicy.windowClosed() }
+        }
+        .defaultSize(width: 760, height: 560)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
-        .commands { EditorCommands(editor: coordinator.editor) }
     }
 }
 
 /// The menu-bar icon (docs/07 §0.1).
 struct MenuBarIcon: View {
     let coordinator: AppCoordinator
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let runtime = coordinator.runtime
@@ -55,6 +82,7 @@ struct MenuBarIcon: View {
             }
         }
         .accessibilityLabel(Text("Magic Touch"))
+        .onAppear { coordinator.openWindowAction = openWindow }
     }
 }
 
@@ -82,6 +110,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             for url in urls { AppDelegate.coordinator?.open(url) }
         }
+    }
+
+    /// Opening the app again (Finder, Spotlight) while it runs shows the main window: the way
+    /// back when the menu-bar icon is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        MainActor.assumeIsolated {
+            guard !flag else { return }
+            AppDelegate.coordinator?.openWindow("main")
+        }
+        return true
     }
 }
 

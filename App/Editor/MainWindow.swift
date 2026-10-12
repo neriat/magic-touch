@@ -7,6 +7,8 @@ import SwiftUI
 struct MainWindow: View {
     @Environment(EditorContext.self) private var context
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.openWindow) private var openWindow
+    @Environment(AppCoordinator.self) private var coordinator: AppCoordinator?
 
     var body: some View {
         @Bindable var context = context
@@ -15,12 +17,29 @@ struct MainWindow: View {
                 .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } content: {
             Group {
-                if context.sidebar == .zones { ZonesListView() } else { RulesListView() }
+                switch context.sidebar {
+                case .zones: ZonesListView()
+                case .profiles: ProfilesListView()
+                case .settings, .permissions: SettingsPaneList()
+                default:
+                    RulesListView()
+                        .dropDestination(for: URL.self) { urls, _ in
+                            guard let url = urls.first(where: { $0.pathExtension == RuleTransfer.fileExtension })
+                            else { return false }
+                            context.beginImport(url)
+                            return true
+                        }
+                }
             }
-            .navigationSplitViewColumnWidth(min: 260, ideal: 340)
+            .navigationSplitViewColumnWidth(min: 240, ideal: 320)
         } detail: {
             Group {
-                if context.sidebar == .zones { ZoneDetailView() } else { DetailView() }
+                switch context.sidebar {
+                case .zones: ZoneDetailView()
+                case .profiles: ProfileDetailView()
+                case .settings, .permissions: SettingsDetailView()
+                default: DetailView()
+                }
             }
             .navigationSplitViewColumnWidth(min: 420, ideal: 560)
         }
@@ -28,31 +47,21 @@ struct MainWindow: View {
         .toolbar { MainToolbar() }
         .safeAreaInset(edge: .bottom) { ErrorBanner() }
         .navigationTitle("Magic Touch")
+        .focusedSceneValue(\.editorContext, context)
+        .sheet(item: $context.pendingImport) { pending in
+            ImportReviewSheet(pending: pending) { context.pendingImport = nil }
+        }
+        .sheet(isPresented: $context.showsCheatSheet) {
+            CheatSheetView(isSheet: true)
+        }
         .onAppear {
             context.model.undoManager = undoManager
             context.model.refresh()
+            coordinator?.openWindowAction = openWindow
             WindowPolicy.windowOpened()
         }
-        .onDisappear {
-            WindowPolicy.windowClosed(keepDockIcon: context.snapshot?.config.settings.showDockIcon ?? false)
-        }
+        .onDisappear { WindowPolicy.windowClosed() }
         .onChange(of: undoManager) { _, manager in context.model.undoManager = manager }
-    }
-}
-
-/// Switches the app between a menu-bar agent and a regular app while the window is open
-/// (docs/07 §1).
-enum WindowPolicy {
-    @MainActor
-    static func windowOpened() {
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
-    }
-
-    @MainActor
-    static func windowClosed(keepDockIcon: Bool) {
-        guard !keepDockIcon else { return }
-        NSApp.setActivationPolicy(.accessory)
     }
 }
 
@@ -142,8 +151,21 @@ struct SidebarView: View {
                     .badge(context.zones.count)
                     .tag(SidebarItem.zones)
                     .accessibilityIdentifier("sidebarZones")
+                Label("Profiles", systemImage: "person.2.crop.square.stack")
+                    .badge(context.profiles.count)
+                    .tag(SidebarItem.profiles)
+                    .accessibilityIdentifier("sidebarProfiles")
             }
-            Section("Profiles") {
+            Section("App") {
+                Label("Settings", systemImage: "gearshape")
+                    .tag(SidebarItem.settings)
+                    .accessibilityIdentifier("sidebarSettings")
+                Label("Permissions", systemImage: "lock.shield")
+                    .badge(context.missingPermissions)
+                    .tag(SidebarItem.permissions)
+                    .accessibilityIdentifier("sidebarPermissions")
+            }
+            Section("Rules by Profile") {
                 ForEach(context.profiles) { profile in
                     Label(profile.name, systemImage: ProfileStyle.symbol(profile))
                         .badge(context.snapshot?.entries.filter { $0.profileID == profile.id }.count ?? 0)

@@ -19,19 +19,27 @@ expect it there.
 
 ## 2. First launch
 
-Open Magic Touch. It has no window and no Dock icon: look for the hand icon in the menu bar.
-On first launch it:
+Open Magic Touch. It lives in the menu bar (look for the hand icon) and has no Dock icon
+except while one of its windows is open. On first launch it writes the **Starter Pack** to
+`~/Library/Application Support/MagicTouch/config.json` and opens the **Welcome** window, which
+walks you through:
 
-1. writes the **Starter Pack** to `~/Library/Application Support/MagicTouch/config.json`,
-2. shows a notification ("Magic Touch is running"); click it to open the config,
-3. asks for **Accessibility** permission.
+1. **Accessibility** (below); the page notices the grant by itself,
+2. **Input Monitoring** (optional, for ignoring gestures while you type),
+3. the **built-in trackpad gestures** that collide with Starter Pack rules,
+4. a **Starter Pack checklist**: rules that collide with a built-in gesture start unchecked,
+5. "Try it": tap with three fingers and watch it fire.
+
+Help ▸ Show Onboarding opens it again later. **Settings** (⌘, or the menu bar ▸ Settings…)
+has the rest: thresholds, HUD and haptics, trackpads, permissions and diagnostics; **Edit
+Rules…** opens the rule editor, with Zones and Profiles.
 
 ## 3. Grant Accessibility
 
 Magic Touch posts clicks and keys and swallows the scroll and click events of gestures it
 claims, so it needs Accessibility:
 
-1. When macOS asks, choose **Open System Settings**.
+1. In the Welcome window click **Allow Access…**; when macOS asks, choose **Open System Settings**.
 2. In **Privacy & Security ▸ Accessibility**, turn on **Magic Touch**.
 
 Until then the menu-bar icon shows a warning triangle and the **Issues** menu has a shortcut to
