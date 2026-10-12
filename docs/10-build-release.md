@@ -24,7 +24,7 @@ magic-touch/
 │   ├── Sources/
 │   │   ├── CMultitouch/ (include/CMultitouch.h, module.modulemap, layout_checks.c)
 │   │   ├── MTSBridge/  TouchCore/  GestureEngine/  ConfigModel/  ConfigStore/
-│   │   ├── ActionKit/  SystemIntegration/  MagicTouchUI/
+│   │   ├── ActionKit/  SystemIntegration/
 │   │   ├── TouchScript/  MagicTouchRuntime/  MTCtlCore/  EngineTestSupport/
 │   │   └── mtctl/  (executable)
 │   └── Tests/
@@ -48,7 +48,7 @@ import PackageDescription
 let package = Package(
   name: "MagicTouchKit",
   platforms: [.macOS("26.0")],
-  products: [ .library(name: "MagicTouchKit", targets: ["MTSBridge","TouchCore","GestureEngine","ConfigModel","ConfigStore","ActionKit","SystemIntegration","MagicTouchUI"]),
+  products: [ .library(name: "MagicTouchKit", targets: ["MTSBridge","TouchCore","GestureEngine","ConfigModel","ConfigStore","ActionKit","SystemIntegration"]),
               .executable(name: "mtctl", targets: ["mtctl"]) ],
   targets: [
     .target(name: "CMultitouch"),
@@ -59,7 +59,6 @@ let package = Package(
     .target(name: "GestureEngine", dependencies: ["TouchCore","ConfigModel"]),
     .target(name: "ActionKit", dependencies: ["ConfigModel"]),
     .target(name: "SystemIntegration", dependencies: ["TouchCore","ConfigModel"]),
-    .target(name: "MagicTouchUI", dependencies: ["TouchCore","GestureEngine","ConfigModel","ConfigStore","ActionKit","SystemIntegration"]),
     .executableTarget(name: "mtctl", dependencies: ["MTCtlCore"]),   // commands live in MTCtlCore (testable)
     .testTarget(name: "GestureEngineTests", dependencies: ["GestureEngine"], resources: [.copy("../Fixtures")]),
     // … other test targets
@@ -195,7 +194,7 @@ cask "magic-touch" do
   sha256 "…"
   url "https://github.com/neriat/magic-touch/releases/download/v#{version}/MagicTouch-#{version}.dmg"
   name "Magic Touch"
-  desc "Custom trackpad gestures with zones, finger counts and a live playground"
+  desc "Custom trackpad gestures with zones, finger counts and per-app profiles"
   homepage "https://github.com/neriat/magic-touch"
   depends_on macos: ">= :tahoe"
   depends_on arch: :arm64
@@ -214,4 +213,4 @@ Install with `brew install --cask neriat/tap/magic-touch`.
 - All public types in `MagicTouchKit` have doc comments.
 - Use `Logger` instead of `print`. The exception is `mtctl` (`MTCtlCore` and `mtctl`).
 - Files are under 400 lines. Each recognizer lives in its own file under `GestureEngine/Recognizers/`.
-- Previews: every SwiftUI view in `MagicTouchUI` has a `#Preview`, using fake data from `PreviewFixtures`. Example: a `FakeTouchSource` that plays back a bundled `.mtrec` file, so the canvas and Playground can be previewed without hardware.
+- SwiftUI stays in the app target. The package has no SwiftUI views, and the app's menu and HUD need no previews. Tests that need touch input without hardware use `FakeTouchSource` with a bundled `.mtrec` fixture.

@@ -49,10 +49,6 @@ Each story has an ID and a phase. **Core** stories ship in v1.0. **Phase 2** sto
 | US-22 | I can turn on dry-run mode (menu bar, or `"dryRun": true` on a rule) so gestures are recognized and logged without running actions. | Core |
 | US-24 | I can record a gesture session (`mtctl dump --record`) and replay it (`mtctl replay`), and attach it to a bug report. | Core |
 | US-25 | I can see an optional on-screen HUD when a gesture fires. | Core |
-| US-26 | I can open a live view of my fingers on the trackpad from the menu bar. This is the existing M1 view, unchanged. | Core |
-| US-20 | I can open a full Playground with zones overlaid and recognizer state. | Phase 2 |
-| US-21 | The Playground tells me visually which rule my gesture triggered, or why nothing triggered. (In v1.0 the log file and `mtctl listen` answer this.) | Phase 2 |
-| US-23 | I can practice a single rule in the Gesture Trainer and see a success rate and the reasons for misses. | Phase 2 |
 
 ### Profiles and system
 | ID | Story | Phase |
@@ -82,8 +78,7 @@ Each story has an ID and a phase. **Core** stories ship in v1.0. **Phase 2** sto
 | `mtctl` CLI: validate, simulate, replay, run-action, listen, doctor, watch-events, dump | ✅ | |
 | Activity log file | ✅ | |
 | Minimal menu bar, HUD and haptic feedback | ✅ | Custom HUD themes |
-| Live finger view (M1, frozen) | ✅ | |
-| Rule editor, zone tool, Playground panels, Trainer, capture mode, onboarding wizard | | ✅ Phase 2 |
+| Rule editor, zone tool, onboarding wizard | | ✅ Phase 2 |
 | Multiple trackpads (rules apply to any device) | ✅ | Rules limited to one device |
 | Magic Mouse | | ✅ |
 | Localization | English only | Further languages |

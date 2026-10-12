@@ -1,7 +1,7 @@
 import ConfigModel
 import Foundation
 
-/// Builds the Playground snapshot (docs/08 §3).
+/// Builds the session snapshot `mtctl` and the tests read (docs/02 §4).
 extension EngineCore {
     /// Emits a snapshot of the device's session.
     mutating func emitSnapshot(of device: DeviceState, active: Bool = true) {

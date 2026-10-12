@@ -97,7 +97,6 @@ Helpers:
 | Gesture threshold to action posted | < 10 ms | Signpost interval |
 | Event tap callback | p99 < 20 µs | Signposts |
 | Idle wakeups | 0 timers while no session and the window is closed | Instruments Energy log, as a manual check |
-| Playground render | 120 fps on ProMotion, with no dropped-frame hitches over 2 frames | Instruments: SwiftUI and Animation Hitches |
 
 ## 7. Definition of Done (every PR)
 

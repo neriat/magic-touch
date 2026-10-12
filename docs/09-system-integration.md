@@ -114,7 +114,7 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 
 ## 5. Secure Input and typing detection
 
-- `IsSecureEventInputEnabled()` (Carbon) is polled at 1 Hz, but only while an action needs it. Its state is shown in the Playground header. Key actions are skipped with `secureInput` when it is on.
+- `IsSecureEventInputEnabled()` (Carbon) is polled at 1 Hz, but only while an action needs it. Its state is shown in `mtctl doctor`. Key actions are skipped with `secureInput` when it is on.
 - "Ignore after typing" uses a listen-only `CGEventTap` on `keyDown`, which needs Input Monitoring. Each keydown writes a timestamp to an atomic. The engine reads that atomic through `EngineContext.lastKeyDown`.
 
 ## 6. Sleep/wake and device changes
@@ -126,7 +126,7 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 | `NSWorkspace.sessionDidResignActiveNotification` (fast user switching) | Pause the engine and the tap |
 | `sessionDidBecomeActiveNotification` | Resume |
 | IOKit hot-plug | Re-enumerate devices |
-| Screen lock (`com.apple.screenIsLocked` distributed notification) | Pause actions. Recognition continues for the Playground only |
+| Screen lock (`com.apple.screenIsLocked` distributed notification) | Pause actions. Recognition continues, but actions are skipped |
 
 ## 7. Frontmost app
 
@@ -143,7 +143,6 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 - **URL scheme** `magictouch://`, used for automation and docs links:
   - `magictouch://toggle` toggles the global enable
   - `magictouch://pause?minutes=15` pauses
-  - `magictouch://playground` opens the Playground
   - `magictouch://rule/<uuid>` opens the editor for a rule
   - `magictouch://import?url=…` asks for confirmation before importing
 

@@ -100,7 +100,7 @@ Each gesture type has its own recognizer, which is a value-type state machine:
 protocol Recognizer {
     var ruleID: Rule.ID { get }
     var state: RecognizerState { get }    // .possible, .began, .changed, .recognized, .ended, .failed(Reason)
-    var progress: Double { get }          // 0…1 toward recognition (for Playground bars)
+    var progress: Double { get }          // 0…1 toward recognition (for snapshots)
     var claimsEarly: Bool { get }         // request suppression before recognition (slides in edge zones)
     mutating func update(_ s: Session, now: TimeInterval) -> [RecognizerSignal]
     mutating func sessionEnded(_ s: Session, now: TimeInterval) -> [RecognizerSignal]
@@ -108,7 +108,7 @@ protocol Recognizer {
 enum RecognizerSignal { case recognized, began, step(Int), ended, failed(FailReason) }
 ```
 
-`FailReason` is a human-readable enum and is shown in the Playground. Its cases are:
+`FailReason` is a human-readable enum. It is shown by `mtctl simulate`, `replay` and `listen`, and written to the activity log. Its cases are:
 - `tooSlow(actual, limit)`
 - `tooShort(actual, needed)`
 - `movedTooMuch(actual, limit)`
@@ -226,7 +226,7 @@ If a single-tap rule and a double-tap rule share fingers, zone and scope:
 - The single tap is held for `doubleTapInterval`.
 - If a second tap arrives in that time, only the double-tap fires.
 - Otherwise the single tap fires after the delay.
-- The Playground shows "waiting for possible double-tap…".
+- `mtctl listen` shows "waiting for possible double-tap…".
 
 ### 6.4 Built-in gesture overlap
 
@@ -292,7 +292,7 @@ public actor GestureEngine {
 - **Timers:** The engine runs a lightweight tick every 16 ms on its own executor, but **only while a session or deferral is active**. Ticks stop when idle, so idle CPU stays near 0.
 - **Clock:** `EngineClock` is a protocol. Tests use a `ManualClock`, and replay uses the frame timestamps.
 - **`CompiledRuleSet`:** Rules are precompiled whenever the config changes. Precompiling resolves zone references, merges thresholds (global, then rule), indexes rules by finger count, and precomputes scores.
-- **Dry run:** `context.dryRun` (global) or `rule.dryRun` marks `GestureEvent.dryRun = true`. The dispatcher skips execution, but logs the event and shows it in the HUD and Playground. Suppression still applies in dry run, so testing feels realistic.
+- **Dry run:** `context.dryRun` (global) or `rule.dryRun` marks `GestureEvent.dryRun = true`. The dispatcher skips execution, but logs the event and shows it in the HUD. Suppression still applies in dry run, so testing feels realistic.
 
 ## 11. Implementation notes (M2)
 

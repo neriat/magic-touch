@@ -1,11 +1,8 @@
 import AppKit
-import MagicTouchUI
 import SwiftUI
-import TouchCore
 import os
 
-/// The app entry point: the v1.0 menu-bar agent (docs/07 §0). It has no main window; the only
-/// window is the frozen M1 Live View.
+/// The app entry point: the v1.0 menu-bar agent (docs/07 §0). It has no windows.
 @main
 struct MagicTouchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -26,11 +23,6 @@ struct MagicTouchApp: App {
             MenuBarIcon(coordinator: coordinator)
         }
         .menuBarExtraStyle(.menu)
-
-        Window("Live View", id: WindowID.liveView) {
-            LiveViewWindow(source: coordinator.touchSource)
-        }
-        .defaultSize(width: 760, height: 560)
     }
 }
 
@@ -54,23 +46,6 @@ struct MenuBarIcon: View {
     }
 }
 
-/// The Live View window: the frozen M1 trackpad mirror. While it is open the app has a Dock
-/// icon (docs/07 §0.2).
-struct LiveViewWindow: View {
-    let source: any TouchSource
-
-    var body: some View {
-        PlaygroundView(source: source)
-            .onAppear {
-                NSApp.setActivationPolicy(.regular)
-                NSApp.activate()
-            }
-            .onDisappear {
-                NSApp.setActivationPolicy(.accessory)
-            }
-    }
-}
-
 /// Receives `magictouch://` URLs.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var coordinator: AppCoordinator?
@@ -80,12 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for url in urls { AppDelegate.coordinator?.open(url) }
         }
     }
-}
-
-/// Identifiers of the app's SwiftUI windows.
-enum WindowID {
-    /// The Live View (the frozen M1 finger view).
-    static let liveView = "live-view"
 }
 
 /// Loggers for the app target (subsystem `com.magictouch.app`).

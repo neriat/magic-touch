@@ -24,7 +24,7 @@ protocol Recognizer: Sendable {
     var ruleID: UUID { get }
     /// The current state.
     var state: RecognizerState { get }
-    /// Progress toward recognition, 0…1, for the Playground.
+    /// Progress toward recognition, 0…1, for snapshots.
     var progress: Double { get }
     /// Whether it asks for suppression as soon as it is the top candidate after settling.
     var claimsEarly: Bool { get }

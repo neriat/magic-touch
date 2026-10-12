@@ -1,6 +1,6 @@
 # 12 — Roadmap & Milestones
 
-**Direction: headless core first.** v1.0 is a menu-bar agent driven by `config.json` and verified through `mtctl`. GUI work (rule editor, zone tool, Playground panels, Trainer, onboarding wizard) is Phase 2, after the core works.
+**Direction: headless core first.** v1.0 is a menu-bar agent driven by `config.json` and verified through `mtctl`. GUI work (rule editor, zone tool, onboarding wizard) is Phase 2, after the core works.
 
 Build the milestones **in order**. Each milestone ends with:
 - green CI
@@ -14,14 +14,14 @@ Build the milestones **in order**. Each milestone ends with:
 Repo layout, XcodeGen project, `MagicTouchKit` package with empty targets, Makefile, lint, CI, and the menu-bar app shell.
 
 ## M1 — Touch input ✅ (merged)
-MultitouchSupport bridge, `TouchCore` types, `DeviceManager` (hot-plug, sleep/wake), the `.mtrec` format, `mtdump`, and a basic live finger view. The live view is **frozen**: it is kept, but it gets no new features in v1.0.
+MultitouchSupport bridge, `TouchCore` types, `DeviceManager` (hot-plug, sleep/wake), the `.mtrec` format, `mtdump`, and a basic live finger view. The live view was dropped in M5, together with the planned Playground and Gesture Trainer; `mtctl` and the activity log replace them.
 
 ## M2 — Gesture engine core ✅ (merged)
 **Tasks**
 - `ConfigModel` types ([06 §2](06-data-model.md#2-swift-model-configmodel)).
 - `GestureEngine`: sessions, settling, palm rejection, candidate filter, the **tap, double-tap, long-press, swipe (4- and 8-way) and edge-swipe** recognizers, the arbiter, claims and dry run ([04](04-gesture-engine.md)).
 - The `TouchScript` DSL and `EngineHarness`, with the [11 §3](11-testing-quality.md#3-required-engine-test-cases-minimum) cases for these gestures.
-- The app feeds live frames to the engine with a **hard-coded rule set** and logs every recognized gesture and failure reason with `os.Logger` (category `engine`). No Playground panels. No actions yet.
+- The app feeds live frames to the engine with a **hard-coded rule set** and logs every recognized gesture and failure reason with `os.Logger` (category `engine`). No actions yet.
 
 **AC**
 - All engine tests pass, with ≥ 90% line coverage in `GestureEngine`.
@@ -117,9 +117,7 @@ The milestone where Magic Touch becomes useful: real gestures run real actions, 
 Built only after v1.0 ships. Each item is its own milestone:
 - **G1** Rule list and rule editor (reads and writes `config.json` through `ConfigStore`) ([07 §3](07-ui-ux.md#3-main-window))
 - **G2** Zone drawing tool ([07 §4](07-ui-ux.md#4-zones-screen))
-- **G3** Full Playground: zone overlays, recognizer panel, event log, record and replay UI ([08](08-playground.md))
-- **G4** Gesture Trainer and capture mode ([08 §4](08-playground.md#4-gesture-trainer), [07 §3.3](07-ui-ux.md#33-new-rule-sheet-quick-path))
-- **G5** Onboarding wizard, full Settings screens, full menus, the Profiles screen, and the Gesture Cheat Sheet ([07](07-ui-ux.md))
+- **G3** Onboarding wizard, full Settings screens, full menus, the Profiles screen, and the Gesture Cheat Sheet ([07](07-ui-ux.md))
 
 ## Backlog (not scheduled)
 - Drawn-shape gestures (letters and circles) using a $1/$P recognizer
