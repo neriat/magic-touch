@@ -118,7 +118,7 @@ final class RuleEditorUITests: XCTestCase {
         XCTAssertTrue(waitFor { (try? self.rules().count) == before + 1 }, "New Rule should add a rule")
         try choose("UITest Zone", in: app.popUpButtons["zone"].firstMatch, app: app)
         XCTAssertTrue(
-            waitFor { self.lastTrigger()?["zone"] as? String == "UITest Zone" },
+            waitFor { self.lastRuleUses(zone: "UITest Zone") },
             "The rule should use the zone: \(String(describing: lastTrigger()))")
         XCTAssertTrue(
             app.descendants(matching: .any).matching(identifier: "zonePreview").firstMatch.exists,
@@ -159,6 +159,13 @@ final class RuleEditorUITests: XCTestCase {
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return [] }
         return (object["zones"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+    }
+
+    /// Whether the last rule uses the zone: by name, or by ID (the default config's style).
+    private func lastRuleUses(zone name: String) -> Bool {
+        let trigger = lastTrigger()
+        let id = zone(named: name)?["id"] as? String
+        return trigger?["zone"] as? String == name || (id != nil && trigger?["zoneID"] as? String == id)
     }
 
     private func zone(named name: String) -> [String: Any]? {
