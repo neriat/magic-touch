@@ -36,10 +36,10 @@ extension MagicTouchRuntime {
     /// error, and raises an issue when there are any.
     public func refreshConflicts() {
         guard let config = snapshot?.config else { return }
-        systemGestures = SystemGestureReader.read()
+        systemGestures = options.systemGestures()
         conflicts = ConflictAnalyzer.analyze(config, systemGestures: systemGestures)
         let serious = conflicts.filter { $0.severity != .info }
-        for conflict in serious { activity.write("CONFLICT", conflict.description) }
+        for conflict in serious { activity.write("CONFIG", "Conflict: \(conflict.description)") }
         if serious.isEmpty {
             activity.clear("config.conflicts")
         } else {
