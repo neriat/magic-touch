@@ -21,6 +21,8 @@ struct ModelTests {
             (.interruptedByLift, "fingers lifted too early"),
         ]
         for (reason, summary) in cases { #expect(reason.summary == summary) }
+        let codes = cases.map(\.0.code)
+        #expect(codes.first == "tooSlow" && codes.contains("movedTooMuch") && Set(codes).count == 8)
     }
 
     @Test func exclusionSummaries() {
