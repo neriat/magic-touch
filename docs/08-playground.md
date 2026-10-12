@@ -1,5 +1,7 @@
 # 08 — Playground, Gesture Trainer & Recording
 
+> **Scope note.** In v1.0 only **§6 (Recording format)** applies. `mtctl dump --record` writes recordings, `mtctl replay` plays them, and tests use them as fixtures. The live finger view built in M1 is kept as "Live View" in the menu bar, **frozen**: no zone overlays, panels or other new features. Everything else in this document is **Phase 2**. In v1.0, `mtctl listen` and the log file answer "why didn't my gesture fire?" ([13](13-cli-and-verification.md)).
+
 The Playground is where users **see** what the trackpad and the engine are doing. It is also the main debugging tool for developers.
 
 ## 1. Layout

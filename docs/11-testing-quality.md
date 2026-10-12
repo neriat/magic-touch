@@ -7,14 +7,17 @@
 | Unit | **Swift Testing** (`@Test`, `#expect`) | ✅ | Models, validation, migrations, features math, each recognizer, arbiter, conflict analyzer, action → `SyntheticEvent` mapping |
 | Scripted gesture tests | Swift Testing + `TouchScript` DSL | ✅ | End-to-end engine behavior from synthetic touches |
 | Fixture replay | Swift Testing | ✅ | Real recorded `.mtrec` files → the expected `GestureEvent`s |
-| Snapshot (optional) | Image snapshots of `TrackpadCanvas` with fixed snapshots | ✅ | Rendering regressions in the canvas |
-| UI smoke | XCUITest | ✅ (launch with `--uitest`, fake touch source) | Open the window, create a rule, toggle enable, open the Playground |
+| CLI dry-run | `mtctl simulate` / `mtctl replay` / `mtctl validate` run as shell steps | ✅ | The whole runtime from config to engine to (dry-run) dispatcher, with exit codes checked |
+| **End-to-end, agent-run** | `scripts/e2e.sh`: `mtctl simulate --execute` plus effect probes ([13 §6](13-cli-and-verification.md#6-end-to-end-script-scriptse2esh)) | ❌ (local only; needs Accessibility) | **Real actions really happen**: clicks posted, volume changed, apps launched, marker files written. Required in every PR from M3 on |
+| UI smoke | XCUITest | ✅ | v1.0: the app launches as a menu-bar agent and the menu has its items. Phase 2: editor flows |
 | Hardware | Swift Testing, tagged `.requiresHardware` | ❌ (local only) | Bridge loads, devices enumerate, frames arrive |
-| Manual QA | Checklist (§5) | Before each release | Real-world behavior |
+| Hands-on | Short per-milestone list in the PR, plus the release checklist (§5) | Each milestone and release | Real fingers on the real trackpad, as confirmation |
 
-## 2. `TouchScript` DSL (test helper in `TouchCore` test support)
+**The rule for v1.0:** a feature is done when it is proven by automated tests **and** by `scripts/e2e.sh` (for anything with a real-world effect). A milestone's acceptance must never depend only on a person looking at a screen.
 
-Tests generate frames at 120 Hz from a readable script:
+## 2. `TouchScript` DSL
+
+`TouchScript` is its own library target (not test-only), because `mtctl simulate` uses it to turn gesture phrases into frames ([13 §2](13-cli-and-verification.md#2-commands)). Tests generate frames at 120 Hz from a readable script:
 
 ```swift
 let frames = TouchScript(device: .builtIn16)       // aspect + size presets

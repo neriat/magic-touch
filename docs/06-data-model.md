@@ -11,9 +11,44 @@
 | UI prefs / enabled flag | `UserDefaults` (`com.magictouch.app`) |
 | Import/export file | `*.magictouch`, the same JSON as config with `"kind": "ruleExport"`. UTType `com.magictouch.rules`, conforming to `public.json` |
 
-**Writes** are atomic: write to a temp file, then `replaceItemAt`. Writes are debounced by 300 ms after edits.
+**Writes** are atomic: write to a temp file, then `replaceItemAt`. Writes are debounced by 300 ms after edits. In v1.0 the app writes the config only when creating the default file or migrating. It never rewrites a file the user edited.
 
-**File watching:** `DispatchSource.makeFileSystemObjectSource` watches `config.json`. External edits are reloaded, validated, and published to the engine. This lets power users edit the JSON by hand.
+**File watching:** `DispatchSource.makeFileSystemObjectSource` watches `config.json`. It handles editors that save through rename-and-replace by re-arming the watch on `.delete`/`.rename`. External edits are reloaded within 1 s, validated, logged (`CONFIG Reloaded …`) and published to the engine. If the new file is invalid, the last valid rule set stays active, and an issue is raised.
+
+## 1.1 `config.json` is the v1.0 user interface
+
+In v1.0, users define every rule by editing `config.json`. The file format is therefore designed for **hand-editing** first:
+
+- **IDs are optional.** Rules, zones and profiles may omit `id`. The loader assigns an in-memory ID derived from the name (UUID v5 of `"rule:" + name`), so IDs stay stable across reloads. Names must be unique within their kind. `mtctl validate` reports duplicates.
+- **References by name.**
+  - `"zone": "Right Edge"` refers to a zone by name, or to a preset by its name or key (`"rightEdge"`). `"zoneID"` with a UUID is also accepted.
+  - `"profile": "Safari"` refers to a profile by name. It defaults to `"Default"`, which always exists implicitly.
+- **Readable shortcuts.**
+  - `{"type": "keyShortcut", "keys": "cmd+shift+t"}` is parsed into `keyCode`, `modifiers` and `display`.
+  - Modifier names: `cmd`, `opt`/`alt`, `ctrl`, `shift`, `fn`.
+  - Keys: letters, digits, `f1`–`f20`, `left`/`right`/`up`/`down`, `space`, `tab`, `return`, `escape`, `delete`, `home`, `end`, `pageup`, `pagedown`, and punctuation by character.
+- **Short forms for common fields.** Defaults fill in what is missing: `"enabled": true`, `"dryRun": false`, `"priority": 0`, `"cooldownMs": 0`, `"zoneMode": "start"`, `"count": 1`, `"modifiers": []`, `"toggle": false`, `"fine": false`, `"invert": false`.
+- **Omitted settings** take their documented defaults. A minimal valid config is `{"schemaVersion": 1, "rules": []}`.
+- **`"$schema"`** points to the published schema URL, so editors such as VS Code autocomplete and validate while the user types.
+- **JSON only.** There are no comments. The repo ships `config.example.jsonc`, a fully commented example of every gesture and action, as a reference.
+
+A minimal hand-written rule:
+```json
+{
+  "$schema": "https://neriat.github.io/magic-touch/schema/v1.json",
+  "schemaVersion": 1,
+  "rules": [
+    { "name": "Middle Click", "trigger": { "fingers": 3, "gesture": { "type": "tap" } },
+      "action": { "type": "mouseClick", "button": "middle" } },
+    { "name": "Launch Terminal", "trigger": { "fingers": 2, "zone": "Left Edge", "gesture": { "type": "swipe", "direction": "up" } },
+      "action": { "type": "openApp", "bundleID": "com.apple.Terminal" } },
+    { "name": "Close Tab", "trigger": { "fingers": 3, "zone": "Top Edge", "gesture": { "type": "swipe", "direction": "down" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+w" } }
+  ]
+}
+```
+
+`mtctl validate` ([13 §2](13-cli-and-verification.md#2-commands)) is the companion tool. It checks the file and explains each problem with the rule name and JSON path. The verbose form with explicit IDs, shown in §6, is also valid. It is what the app writes for the default config.
 
 ## 2. Swift model (`ConfigModel`)
 
@@ -157,7 +192,7 @@ public struct Settings: Codable, Sendable, Hashable {
 
 ## 6. Example config
 
-This is the Starter Pack subset from [01 §4](01-product.md#4-starter-pack-default-rules-on-first-run), together with the user's examples.
+This is the Starter Pack subset from [01 §4](01-product.md#4-starter-pack-default-config), together with the user's examples.
 
 ```json
 {
