@@ -93,15 +93,9 @@ public struct EditorSnapshot: Sendable {
                 id: .invalid(index), index: index, rule: nil, name: name, profileID: profileID,
                 error: skipped[path]?.message ?? "invalid")
         }
-        let zoneObjects = document.zones
-        declaredZoneIDs = Set(
-            config.zones.filter { zone in
-                zoneObjects.contains { value in
-                    let name = value.object?["name"]?.string ?? value.string
-                    return name?.lowercased() == zone.name.lowercased()
-                        || value.object?["id"]?.string == zone.id.uuidString
-                }
-            }.map(\.id))
+        let document = document
+        // Presets declared by key ("rightEdge") count too.
+        declaredZoneIDs = Set(config.zones.filter { ZoneEdits.rawIndex(of: $0, in: document) != nil }.map(\.id))
     }
 
     /// The entry for a loaded rule.
