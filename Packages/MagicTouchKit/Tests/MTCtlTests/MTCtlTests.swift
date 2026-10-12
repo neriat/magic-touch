@@ -241,5 +241,6 @@ func badPhrasesFail(_ phrase: String) {
     #else
         #expect(!DumpCommand.dumpFlags.contains("legacy-stop"))
     #endif
-    #expect(MTCtl.version == "1.0.1")
+    // Semantic version; the exact value is set by scripts/bump-version.sh.
+    #expect(MTCtl.version.wholeMatch(of: /\d+\.\d+\.\d+/) != nil)
 }
