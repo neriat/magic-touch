@@ -58,24 +58,32 @@ Options:
 - `--stagger 30ms` lands the fingers one after another.
 - `--execute` runs the actions. `--json` prints JSON output.
 
-Output example:
+Output example (the format as implemented: session lines, failures, claims, recognitions with their time from the first touch, the action, the session end and the rules that were not candidates):
 ```
-$ mtctl simulate "2-finger swipe up" --zone "Left Edge"
-session 1  fingers=2 (settled after 60ms)  start-zone=Left Edge
-  ✕ Middle Click        not a candidate: fingers 2 ≠ 3
-  ✕ Volume Strip        failed: wrongDirection(swipe, expected slide)   [M4+]
-  ✔ Launch Terminal     RECOGNIZED at 92ms (moved 12.4%)
+$ mtctl simulate "2-finger swipe up" --zone "Left Edge" --config scripts/e2e-config.json
+simulating "2-finger swipe up" in Left Edge at (0.10, 0.50), 31 frames, config …/scripts/e2e-config.json — dry run
+session 1 began
+  ⚑ Launch Terminal    claimed the session
+  ✔ Launch Terminal    RECOGNIZED at 117ms
 → action openApp(com.apple.Terminal)  [dry run — use --execute to run]
+session 1 ended: 2 finger(s), 242 ms, started in Left Edge
+  ✕ Middle Click       not a candidate: fingers 2 ≠ 3
+  ✕ Volume Up          not a candidate: zone: started outside Bottom Edge
+  …
+✔ 1 rule fired (dry run)
 ```
+With `--json`, each of these is one JSON object per line (`simulate`, `sessionBegan`, `failed`, `recognized`, `action`, `sessionEnded`, `summary`); the `action` object carries `rule`, `action`, `result`, `ok`, `dryRun`, `details` and `output`.
 
 ### `mtctl replay <file.mtrec> [--execute] [--speed 1.0] [--config path]`
+
+`--speed 0` replays as fast as possible; the engine runs on a manual clock either way, so the result does not depend on the speed.
 Feeds a recording through the engine and prints the outputs, in the same format as `simulate`. It is used for bug reports and for fixtures ([08 §6](08-playground.md#6-recording-format)).
 
-### `mtctl listen [--execute] [--force] [--raw]`
+### `mtctl listen [--execute] [--force] [--raw] [--duration 10] [--config path]`
 - Runs the live trackpad through the engine and prints sessions and outcomes as they happen. This is the v1.0 answer to "why didn't my gesture fire?".
 - `--raw` also prints frames, like `dump`.
 
-### `mtctl doctor [--export path.zip] [--json]`
+### `mtctl doctor [--json] [--quick] [--fix] [--export path.zip]`
 Prints a status report. Each line has a ✔/⚠/✘ status and a fix hint:
 - macOS version, app version, and whether the Magic Touch app is running and enabled
 - MultitouchSupport load and layout check, and the devices with their fps over a 2-second sample
@@ -87,12 +95,23 @@ Prints a status report. Each line has a ✔/⚠/✘ status and a fix hint:
 - event tap state and suppression leak counter (from M4; read from the running app over its status file, §5)
 - built-in gesture conflicts ([09 §4](09-system-integration.md#4-coexisting-with-built-in-gestures))
 
-`--export` writes the diagnostics bundle described in [09 §10](09-system-integration.md#10-privacy).
+`--quick` skips the 2-second fps sample. The exit code is 4 when the terminal lacks Accessibility, 1 when any other line is ✘, else 0.
 
-### `mtctl watch-events [--for 5s] [--all]`
-- Installs a listen-only event tap and prints the events that Magic Touch posts, identified by the `MagicTouchMarker` in `eventSourceUserData`.
+`--fix` (also `make grant`) walks through the Accessibility grant as far as macOS allows ([09 §1.2](09-system-integration.md#12-stable-signing-for-development-important)): it shows the terminal's own prompt if the terminal lacks the grant; launches the app with `--request-accessibility` (or sends the running app `magictouch://request-accessibility`) so the app shows its system prompt and appears in the list; opens System Settings ▸ Privacy & Security ▸ Accessibility; reveals `Magic Touch.app` in Finder for dragging into the list; then polls the app's status file until it reports the grant (`--timeout`, default 3 minutes) and prints "✔ Accessibility granted". `--app PATH` picks the bundle (default: the running app, then the Debug build in the current checkout, then Launch Services). It never edits the TCC database or clicks in System Settings.
+
+`--export` writes the diagnostics bundle described in [09 §10](09-system-integration.md#10-privacy) (arrives in M5).
+
+### `mtctl watch-events [--for 5s] [--all] [--swallow] [--json]`
+- Installs a session-level event tap and prints the events that Magic Touch posts, identified by the `MagicTouchMarker` in `eventSourceUserData`, one per line, such as `otherMouseDown button=2 click=1 [MTCH] swallowed` or `keyDown keyCode=13 flags=cmd [MTCH]`. It prints a `# watching …` line once the tap is live.
 - `--all` prints every mouse, keyboard, scroll and system-defined event.
-- Used as an effect probe: it proves a click or key action really reached the system event stream.
+- `--swallow` makes the tap **drop** the marked events after printing them: they are observed but never reach an app. `scripts/e2e.sh` uses it so a test middle click or ⌘W never lands in the user's windows. Only marked events are dropped; the user's own input passes through.
+- Used as an effect probe: it proves a click or key action really reached the system event stream. The tap needs Accessibility for the terminal (exit code 4 otherwise).
+
+### `mtctl probe window|frontmost|running|quit`
+Small effect probes for `scripts/e2e.sh` that need no Automation permission (they use the Accessibility API and `NSRunningApplication` instead of System Events):
+- `probe window [--app BUNDLE_ID]` prints the focused window's frame and whether it matches the left half, right half or maximized frame of its screen, as JSON.
+- `probe frontmost` prints the frontmost app's bundle ID; `probe running BUNDLE_ID` exits 0 when it runs.
+- `probe quit BUNDLE_ID [--force]` asks the app to quit and waits 5 s; `--force` then terminates it (only for apps the script launched).
 
 ### `mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10]`
 The M1 `mtdump` tool, moved here unchanged ([03 §6](03-touch-input.md#6-mtdump-cli-package-executable)).
@@ -105,14 +124,14 @@ Acceptance criteria use these probes to show that an action had a real effect. E
 |---|---|---|
 | Volume up/down (`systemKey`, `adjust volume`) | `osascript -e 'output volume of (get volume settings)'` before and after | The value changed in the expected direction (start from 50%) |
 | Mute | `osascript -e 'output muted of (get volume settings)'` | Toggled |
-| Mouse click (any button) | `mtctl watch-events --for 3s` running while the action runs | It prints the down/up pair with the right button number |
-| Keyboard shortcut | `mtctl watch-events` | It prints keyDown/keyUp with the key code and flags |
+| Mouse click (any button) | `mtctl watch-events --swallow` running while the action runs | It prints the down/up pair with the right button number (and the click never lands) |
+| Keyboard shortcut | `mtctl watch-events --swallow` | It prints keyDown/keyUp with the key code and flags |
 | Open app | `pgrep -x <ProcessName>` | Exit code 0 after the action (start with the app quit) |
 | Open URL or file | `lsappinfo front` / `pgrep` of the handler app | The handler app is running or frontmost |
 | Shell action | A command that writes a marker file, such as `touch /tmp/mt-e2e-<uuid>` | The file exists |
 | AppleScript action | A script that writes a marker file | The file exists |
-| Window management | `osascript` reading the front window's bounds through System Events | The bounds match the expected half or maximized frame |
-| Mission Control, App Exposé, Show Desktop | `mtctl watch-events` shows the posted key or Dock notification, plus a best-effort AX check of the Dock's state | Event posted. The visual result is a manual check |
+| Window management | `mtctl probe window --app <bundleID>` (Accessibility; System Events would need an Automation grant) | `leftHalf`/`rightHalf`/`maximize` is `true` |
+| Mission Control, App Exposé, Show Desktop | The action result of `simulate --execute --json` names the Dock notification it sent (`details: ["Dock notification com.apple.expose.awake"]`); a Dock notification is not an input event, so watch-events cannot see it. With the fallback, watch-events shows the posted key | Notification sent. The visual result is a manual check |
 | Next/previous Space | `mtctl watch-events` shows ⌃→ / ⌃← | Event posted. The visual result is a manual check |
 | Brightness | `mtctl watch-events` shows the system-defined event | Event posted. The brightness value can't be read reliably |
 | Suppression (M4) | `mtctl doctor --json`, field `suppression.leaked` from the running app's status file | Unchanged after the simulated claimed session |
@@ -140,13 +159,19 @@ This is the agent-run acceptance suite. Each case does four things:
 3. Runs the effect probe.
 4. Prints `PASS`/`FAIL` with details.
 
-The script exits non-zero if any case fails. It restores the original state at the end (volume, quit apps it launched, delete marker files).
+The script exits non-zero if any case fails. It restores the original state at the end (volume and mute, quit apps it launched, delete marker files).
+
+It is safe to run while someone works on the same Mac:
+- Clicks and keystrokes are posted while `mtctl watch-events --swallow` runs, so they are observed and dropped before any app sees them. Before each such case, the script posts a harmless F18 canary and waits until the probe reports it, so a probe that is not live yet can never let ⌘W through.
+- Dock commands (Mission Control, App Exposé) cannot be swallowed: each runs once and is closed again by sending the same notification. Space switching runs next, then previous.
+- Markers live in a per-run folder under `/tmp` (`MT_E2E_DIR`, passed to shell and AppleScript actions through the environment) that is deleted at the end. Terminal and TextEdit are quit only if they were not running before; the TextEdit test window is a document the script creates.
+- `listen --execute` is never used.
 
 - It runs **locally** on a Mac where the terminal has Accessibility permission. Run `mtctl doctor` first; the script stops with a clear message if permissions are missing.
 - It does **not** run in CI. CI runners have no trackpad, and posting system events there is unreliable. CI runs `mtctl simulate` and `mtctl replay` in dry-run mode against fixtures instead ([11](11-testing-quality.md)).
 - Each milestone from M3 onward adds its cases. The PR must include the script output.
 
-Example case list (M3):
+M3 cases (`scripts/e2e-config.json`):
 ```
 middle-click        3-finger tap                  → watch-events: otherMouseDown/Up button=2
 mission-control     4-finger swipe up             → watch-events: Dock notification / key posted
@@ -156,6 +181,7 @@ close-tab           3-finger swipe down @Top Edge → watch-events: ⌘W
 shell-marker        1-finger long-press @Top Left → /tmp/mt-e2e-<id> exists
 volume-up-key       2-finger double-tap @Bottom   → output volume increased
 ```
+The script as implemented also runs `app-expose` (4-finger swipe down), `previous-space` (4-finger swipe right), `applescript-marker` (2-finger long-press @Top Left), `left-half` (3-finger swipe left @Right Edge on a TextEdit window, checked with `mtctl probe window`) and a negative `no-fire` case (a moving 3-finger "tap" fires nothing; exit code 3).
 
 ## 7. Permissions note
 
@@ -163,4 +189,12 @@ macOS attributes events posted by `mtctl` to the app that launched it: Terminal,
 
 > ✘ Accessibility not granted to "Terminal" — `mtctl --execute` can't post events. Open System Settings ▸ Privacy & Security ▸ Accessibility and enable Terminal.
 
-The Magic Touch app needs its own Accessibility grant. Granting the terminal does not grant the app.
+The Magic Touch app needs its own Accessibility grant. Granting the terminal does not grant the app. `mtctl doctor --fix` (`make grant`) helps with both (§2).
+
+## 8. Implementation notes (M3)
+
+- `mtctl` is a thin executable; the commands live in the `MTCtlCore` library (testable). Arguments are parsed by hand (no third-party parser): `--name value` and `--name=value`.
+- Commands that post events wait until 500 ms after the last post before exiting; macOS drops media-key events of a process that exits right away.
+- AppleScript actions run on the main thread in `mtctl` (`Services.live(commandLine: true)`), see [05 §6](05-actions.md#6-implementation-notes-m3).
+- `simulate --device builtIn16|builtIn14|magicTrackpad` picks the device aspect ratio (default: a 16-inch built-in trackpad). Phrases may write `2 fingers`, `double tap`, `long press`, `upleft`; `edge-swipe from <edge>` defaults to moving away from the edge. Pinch, rotate and tip-tap phrases are rejected until M4.
+- `doctor` also reports the Dock bridge, the Space shortcuts (symbolic hotkeys 79/81), the app's signature (warning for ad hoc) and the app's issues from the status file.

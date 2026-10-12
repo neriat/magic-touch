@@ -330,4 +330,4 @@ M2 implements §1–8 and §10 for tap, double-tap, long-press, swipe and edge-s
 - `EngineContext.devices` holds each device's aspect ratio and built-in flag (`DeviceTraits`); unknown devices use 16:10.
 - Ticks use `clock.now` plus the offset to the latest frame's timestamp, so any clock lines up with the MultitouchSupport timebase.
 - `EngineOutput.snapshot` carries the NOW values (settled and maximum count, centroid, translation, spread ratio, duration, start zones, claim), the candidates (state, progress, fire count, waiting flag) and the excluded rules with an `ExclusionReason`. `EngineOutput.diagnostic` reports session start and end, candidate failures, claims and deferrals.
-- Test support lives in the `EngineTestSupport` target (not in the product): `TouchScript` and `EngineHarness` (docs/11 §2).
+- Test support: `EngineHarness` lives in the `EngineTestSupport` target (not in the product). Since M3, `TouchScript` is its own library target, because `mtctl simulate` uses it (docs/02 §2, docs/11 §2).

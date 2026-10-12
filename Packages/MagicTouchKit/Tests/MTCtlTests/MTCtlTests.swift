@@ -139,11 +139,10 @@ func badPhrasesFail(_ phrase: String) {
     let good = folder.appending(path: "good.json")
     let bad = folder.appending(path: "bad.json")
     try Data(#"{"schemaVersion": 1, "rules": []}"#.utf8).write(to: good)
-    try Data(
+    let badJSON =
         #"{"schemaVersion": 1, "rules": [{"name": "X", "trigger": {"fingers": 9, "gesture": "tap"}, "#
-            + #""action": "none"}]}"#
-            .utf8
-    ).write(to: bad)
+        + #""action": "none"}]}"#
+    try Data(badJSON.utf8).write(to: bad)
     #expect(await MTCtl.run(["validate", good.path, "--json"]) == 0)
     #expect(await MTCtl.run(["validate", bad.path, "--json"]) == 2)
     #expect(await MTCtl.run(["validate", folder.appending(path: "missing.json").path]) == 1)

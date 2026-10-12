@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neriat.github.io/magic-touch/schema/v1.json",
+  "title": "Magic Touch config",
+  "description": "~/Library/Application Support/MagicTouch/config.json, written by hand (docs/06). IDs are optional; zones and profiles are referenced by name.",
+  "type": "object",
+  "required": ["schemaVersion"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "settings": { "$ref": "#/$defs/settings" },
+    "zones": { "type": "array", "items": { "$ref": "#/$defs/zone" } },
+    "profiles": { "type": "array", "items": { "$ref": "#/$defs/profile" } },
+    "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+    },
+    "zonePreset": {
+      "enum": ["leftEdge", "rightEdge", "topEdge", "bottomEdge", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftHalf", "rightHalf", "center"]
+    },
+    "direction": { "enum": ["up", "down", "left", "right", "upLeft", "upRight", "downLeft", "downRight"] },
+    "edge": { "enum": ["left", "right", "top", "bottom"] },
+    "modifier": { "enum": ["cmd", "opt", "ctrl", "shift", "fn"] },
+    "modifiers": { "type": "array", "items": { "$ref": "#/$defs/modifier" } },
+    "mouseButton": { "enum": ["left", "right", "middle", "back", "forward"] },
+    "systemKey": {
+      "enum": ["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardBacklightUp", "keyboardBacklightDown", "playPause", "next", "previous", "fastForward", "rewind"]
+    },
+    "adjustTarget": { "enum": ["volume", "brightness", "keyboardBacklight", "scrollVertical", "scrollHorizontal", "zoom", "tabs", "spaces"] },
+    "windowCommand": {
+      "enum": ["leftHalf", "rightHalf", "topHalf", "bottomHalf", "maximize", "center", "restore", "minimize", "close", "fullscreenToggle", "nextDisplay"]
+    },
+
+    "thresholds": {
+      "type": "object",
+      "description": "Recognition thresholds (docs/04 §5.1). Distances are fractions of the pad's shorter side; times are seconds.",
+      "additionalProperties": false,
+      "properties": {
+        "settleTime": { "type": "number", "minimum": 0 },
+        "tapMaxDuration": { "type": "number", "minimum": 0 },
+        "tapMaxMovement": { "type": "number", "minimum": 0 },
+        "doubleTapInterval": { "type": "number", "minimum": 0 },
+        "longPressDuration": { "type": "number", "minimum": 0 },
+        "swipeMinDistance": { "type": "number", "minimum": 0 },
+        "swipeMaxDuration": { "type": "number", "minimum": 0 },
+        "swipeDirectionRatio": { "type": "number", "minimum": 1 },
+        "swipeFireMode": { "enum": ["onThreshold", "onLift"] },
+        "slideActivation": { "type": "number", "minimum": 0 },
+        "slideStep": { "type": "number", "exclusiveMinimum": 0 },
+        "slideAcceleration": { "type": "boolean" },
+        "pinchMinScale": { "type": "number", "minimum": 0 },
+        "rotateMinAngleDeg": { "type": "number", "minimum": 0 },
+        "edgeWidth": { "type": "number", "minimum": 0 },
+        "palmSizeThreshold": { "type": "number", "minimum": 0 },
+        "palmAxisThreshold": { "type": "number", "minimum": 0 },
+        "edgeIgnoreMargin": { "type": "number", "minimum": 0 }
+      }
+    },
+
+    "settings": {
+      "type": "object",
+      "description": "App-wide settings. Every key is optional and defaults (docs/06 §2).",
+      "additionalProperties": false,
+      "properties": {
+        "thresholds": { "$ref": "#/$defs/thresholds" },
+        "launchAtLogin": { "type": "boolean" },
+        "showMenuBarIcon": { "type": "boolean" },
+        "showDockIcon": { "type": "boolean" },
+        "hud": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "position": { "enum": ["bottom", "top", "nearCursor"] },
+            "size": { "enum": ["small", "regular", "large"] },
+            "showDryRun": { "type": "boolean" },
+            "showErrors": { "type": "boolean" }
+          }
+        },
+        "haptics": { "type": "boolean" },
+        "sound": { "type": "boolean" },
+        "palmRejection": { "type": "boolean" },
+        "ignoreAfterTypingMs": { "type": "integer", "minimum": 0 },
+        "disabledDeviceIDs": { "type": "array", "items": { "type": "integer" } },
+        "globalDryRun": { "type": "boolean" },
+        "pauseShortcutName": { "type": "string" },
+        "logLevel": { "enum": ["debug", "info", "notice", "error"] }
+      }
+    },
+
+    "rect": {
+      "type": "object",
+      "description": "Normalized rectangle, origin bottom-left, at least 0.05 × 0.05.",
+      "required": ["x", "y", "width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 },
+        "width": { "type": "number", "minimum": 0.05, "maximum": 1 },
+        "height": { "type": "number", "minimum": 0.05, "maximum": 1 }
+      }
+    },
+    "zone": {
+      "description": "A zone, or the key of a preset such as \"rightEdge\". A zone named like a preset may omit its rect.",
+      "oneOf": [
+        { "$ref": "#/$defs/zonePreset" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "#/$defs/uuid" },
+            "name": { "type": "string", "minLength": 1 },
+            "rect": { "$ref": "#/$defs/rect" },
+            "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "builtInPreset": { "$ref": "#/$defs/zonePreset" }
+          }
+        }
+      ]
+    },
+
+    "profile": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "name": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" },
+        "scope": {
+          "oneOf": [
+            {
+              "type": "object", "required": ["type"], "additionalProperties": false,
+              "properties": { "type": { "const": "global" }, "exclude": { "type": "array", "items": { "type": "string" } } }
+            },
+            {
+              "type": "object", "required": ["type", "include"], "additionalProperties": false,
+              "properties": { "type": { "const": "apps" }, "include": { "type": "array", "items": { "type": "string" } } }
+            },
+            {
+              "type": "object", "required": ["type", "apps"], "additionalProperties": false,
+              "properties": { "type": { "const": "disableIn" }, "apps": { "type": "array", "items": { "type": "string" } } }
+            }
+          ]
+        }
+      }
+    },
+
+    "gesture": {
+      "description": "A gesture object, or just its type for gestures without parameters (\"tap\").",
+      "oneOf": [
+        { "enum": ["tap", "doubleTap", "longPress"] },
+        { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "tap" } } },
+        { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "doubleTap" } } },
+        {
+          "type": "object", "required": ["type"], "additionalProperties": false,
+          "properties": { "type": { "const": "longPress" }, "repeatIntervalMs": { "type": "integer", "minimum": 50 } }
+        },
+        {
+          "type": "object", "required": ["type", "direction"], "additionalProperties": false,
+          "properties": { "type": { "const": "swipe" }, "direction": { "$ref": "#/$defs/direction" } }
+        },
+        {
+          "type": "object", "required": ["type", "edge", "direction"], "additionalProperties": false,
+          "properties": { "type": { "const": "edgeSwipe" }, "edge": { "$ref": "#/$defs/edge" }, "direction": { "$ref": "#/$defs/direction" } }
+        },
+        {
+          "type": "object", "required": ["type", "axis"], "additionalProperties": false,
+          "properties": { "type": { "const": "slide" }, "axis": { "enum": ["vertical", "horizontal"] }, "invert": { "type": "boolean" } }
+        },
+        {
+          "type": "object", "required": ["type", "direction"], "additionalProperties": false,
+          "properties": { "type": { "const": "pinch" }, "direction": { "enum": ["in", "out"] }, "continuous": { "type": "boolean" } }
+        },
+        {
+          "type": "object", "required": ["type", "direction"], "additionalProperties": false,
+          "properties": { "type": { "const": "rotate" }, "direction": { "enum": ["cw", "ccw"] }, "continuous": { "type": "boolean" } }
+        },
+        {
+          "type": "object", "required": ["type", "side"], "additionalProperties": false,
+          "properties": { "type": { "const": "tipTap" }, "side": { "enum": ["left", "right"] } }
+        }
+      ]
+    },
+
+    "trigger": {
+      "type": "object",
+      "required": ["fingers", "gesture"],
+      "additionalProperties": false,
+      "properties": {
+        "fingers": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "zone": { "type": ["string", "null"], "description": "A zone name, a preset key or name, or \"Whole Pad\"." },
+        "zoneID": { "oneOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "zoneMode": { "enum": ["start", "stay", "centroid"] },
+        "gesture": { "$ref": "#/$defs/gesture" },
+        "thresholds": { "$ref": "#/$defs/thresholds" },
+        "claimEarly": { "type": "boolean" }
+      }
+    },
+
+    "systemCommand": {
+      "oneOf": [
+        {
+          "enum": ["missionControl", "appExpose", "showDesktop", "launchpad", "notificationCenter", "spotlight", "nextSpace", "previousSpace", "lockScreen", "sleepDisplay", "dictation", "siri", "forceQuitDialog"]
+        },
+        {
+          "type": "object", "required": ["type", "space"], "additionalProperties": false,
+          "properties": { "type": { "const": "switchToSpace" }, "space": { "type": "integer", "minimum": 1, "maximum": 9 } }
+        },
+        {
+          "type": "object", "required": ["type", "kind"], "additionalProperties": false,
+          "properties": { "type": { "const": "screenshot" }, "kind": { "enum": ["interactive", "selection", "fullScreen"] } }
+        }
+      ]
+    },
+
+    "action": {
+      "description": "What happens (docs/05). \"none\" may be written as a plain string.",
+      "oneOf": [
+        { "const": "none" },
+        { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "none" } } },
+        {
+          "type": "object", "required": ["type", "button"], "additionalProperties": false,
+          "properties": {
+            "type": { "const": "mouseClick" }, "button": { "$ref": "#/$defs/mouseButton" },
+            "count": { "type": "integer", "minimum": 1, "maximum": 3 }, "modifiers": { "$ref": "#/$defs/modifiers" }
+          }
+        },
+        {
+          "type": "object", "required": ["type"], "additionalProperties": false,
+          "description": "Use \"keys\": \"cmd+shift+t\", or keyCode with modifiers.",
+          "properties": {
+            "type": { "const": "keyShortcut" }, "keys": { "type": "string" },
+            "keyCode": { "type": "integer", "minimum": 0, "maximum": 127 }, "modifiers": { "$ref": "#/$defs/modifiers" },
+            "display": { "type": "string" }
+          }
+        },
+        {
+          "type": "object", "required": ["type", "key"], "additionalProperties": false,
+          "properties": { "type": { "const": "systemKey" }, "key": { "$ref": "#/$defs/systemKey" }, "fine": { "type": "boolean" } }
+        },
+        {
+          "type": "object", "required": ["type", "target"], "additionalProperties": false,
+          "properties": {
+            "type": { "const": "adjust" }, "target": { "$ref": "#/$defs/adjustTarget" },
+            "fine": { "type": "boolean" }, "invert": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object", "required": ["type", "increase", "decrease"], "additionalProperties": false,
+          "properties": { "type": { "const": "stepped" }, "increase": { "$ref": "#/$defs/action" }, "decrease": { "$ref": "#/$defs/action" } }
+        },
+        {
+          "type": "object", "required": ["type", "command"], "additionalProperties": false,
+          "properties": { "type": { "const": "system" }, "command": { "$ref": "#/$defs/systemCommand" } }
+        },
+        {
+          "type": "object", "required": ["type", "bundleID"], "additionalProperties": false,
+          "properties": { "type": { "const": "openApp" }, "bundleID": { "type": "string", "minLength": 1 }, "toggle": { "type": "boolean" } }
+        },
+        {
+          "type": "object", "required": ["type", "url"], "additionalProperties": false,
+          "properties": { "type": { "const": "openURL" }, "url": { "type": "string", "minLength": 1 } }
+        },
+        {
+          "type": "object", "required": ["type", "path"], "additionalProperties": false,
+          "properties": { "type": { "const": "openFile" }, "path": { "type": "string", "minLength": 1 }, "withAppBundleID": { "type": "string" } }
+        },
+        {
+          "type": "object", "required": ["type", "name"], "additionalProperties": false,
+          "properties": { "type": { "const": "shortcut" }, "name": { "type": "string", "minLength": 1 } }
+        },
+        {
+          "type": "object", "required": ["type", "source"], "additionalProperties": false,
+          "properties": { "type": { "const": "appleScript" }, "source": { "type": "string", "minLength": 1 } }
+        },
+        {
+          "type": "object", "required": ["type", "command"], "additionalProperties": false,
+          "properties": {
+            "type": { "const": "shell" }, "command": { "type": "string", "minLength": 1 },
+            "shell": { "type": "string" }, "timeoutSec": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "type": "object", "required": ["type", "command"], "additionalProperties": false,
+          "properties": { "type": { "const": "window" }, "command": { "$ref": "#/$defs/windowCommand" } }
+        },
+        {
+          "type": "object", "required": ["type", "steps"], "additionalProperties": false,
+          "properties": {
+            "type": { "const": "sequence" }, "steps": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/action" } },
+            "delayMs": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+
+    "rule": {
+      "type": "object",
+      "required": ["name", "trigger", "action"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "name": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" },
+        "dryRun": { "type": "boolean" },
+        "profile": { "type": "string", "description": "A profile name; defaults to \"Default\"." },
+        "profileID": { "$ref": "#/$defs/uuid" },
+        "priority": { "type": "integer", "minimum": -10, "maximum": 10 },
+        "cooldownMs": { "type": "integer", "minimum": 0 },
+        "trigger": { "$ref": "#/$defs/trigger" },
+        "action": { "$ref": "#/$defs/action" },
+        "feedback": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "hud": { "type": "boolean" }, "haptic": { "type": "boolean" }, "sound": { "type": "boolean" } }
+        },
+        "icon": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}
