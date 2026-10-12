@@ -67,7 +67,7 @@ extension MagicTouchRuntime {
 
     func touchSourceChanged() {
         guard let touchSource else { return }
-        let names = touchSource.devices.map { "\($0.name)\($0.isRunning ? "" : " (stopped)")" }
+        let names = touchSource.devices.map { "\($0.name)\($0.isRunning ? "" : " (not listening)")" }
         if let previous = lastDeviceNames, previous != names {
             activity.write("STATE", "Devices: \(names.isEmpty ? "none" : names.joined(separator: ", "))")
         }

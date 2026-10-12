@@ -23,18 +23,25 @@ public struct BridgeDevice: Sendable, Hashable {
 /// `MTSBridge.MultitouchBridge` is the live implementation. TouchCore cannot import
 /// `MTSBridge` (the bridge depends on TouchCore), so the app passes the bridge in, and
 /// tests pass a fake.
+///
+/// There is deliberately no "stop device" operation (docs/03 §5.1): trackpads are shared with
+/// the system's gesture pipeline, so Magic Touch only registers and unregisters its frame
+/// callback. A provider calls `MTDeviceStart` at most once per device per process and never
+/// calls `MTDeviceStop`.
 public protocol MultitouchDeviceProvider: AnyObject, Sendable {
     /// Loads the framework and resolves its symbols. Idempotent.
     func load() throws
     /// Re-enumerates the connected devices.
     func enumerateDevices() -> [BridgeDevice]
-    /// Starts delivering frames of `deviceID` to `sink`. Returns `false` if the device is gone.
+    /// Routes frames of `deviceID` to `sink` by registering the frame callback (the first
+    /// attach of a device in a process may also start it, once). Returns `false` if the device
+    /// is gone.
     @discardableResult
-    func start(deviceID: UInt64, sink: any FrameSink) -> Bool
-    /// Stops delivering frames of `deviceID`.
-    func stop(deviceID: UInt64)
-    /// Stops every device.
-    func stopAll()
+    func attach(deviceID: UInt64, sink: any FrameSink) -> Bool
+    /// Stops routing frames of `deviceID`: unregisters the callback. The device keeps running.
+    func detach(deviceID: UInt64)
+    /// Unregisters every callback. No device is stopped.
+    func detachAll()
     /// Sets the handler called (on any thread) when the bridge disables itself, for example
     /// after a failed layout sanity check. The argument is a user-facing reason.
     func setFailureHandler(_ handler: @escaping @Sendable (String) -> Void)

@@ -33,7 +33,7 @@ final class RecordingSink: FrameSink {
         let bridge = MultitouchBridge()
         let device = MTDevice(refBits: fakeRef, id: 77, isBuiltIn: true, familyID: 109, surfaceSizeMM: [160, 100])
         bridge.state.withLock { state in
-            state.running[fakeRef] = MultitouchBridge.Running(device: device, list: [] as CFArray, sink: sink)
+            state.attached[fakeRef] = MultitouchBridge.Attached(device: device, sink: sink)
         }
         return bridge
     }
@@ -118,14 +118,15 @@ struct HardwareBridgeTests {
         }
     }
 
-    @Test func startsAndStopsADevice() throws {
+    // Enumeration only: tests never attach to (and so never start) a real trackpad. The
+    // attach/detach contract is covered with fake symbols in `BridgeLifecycleTests`
+    // (docs/03 §5.1). Before 1.0.1 a test here started and stopped the real device.
+    @Test func enumeratingDoesNotStartAnything() throws {
         let bridge = MultitouchBridge.shared
         try bridge.load()
-        let device = try #require(bridge.devices().first)
-        let sink = RecordingSink()
-        #expect(bridge.start(device, sink: sink))
-        #expect(bridge.isRunning(deviceID: device.id))
-        bridge.stop(device)
-        #expect(!bridge.isRunning(deviceID: device.id))
+        for device in bridge.devices() {
+            #expect(bridge.startCallCount(deviceID: device.id) == 0)
+            #expect(!bridge.isAttached(deviceID: device.id))
+        }
     }
 }

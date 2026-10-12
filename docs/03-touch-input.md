@@ -55,8 +55,8 @@ typedef int (*MTFrameCallback)(MTDeviceRef device, MTTouch *touches,
 typedef CFMutableArrayRef (*MTDeviceCreateList_t)(void);
 typedef void  (*MTRegisterContactFrameCallback_t)(MTDeviceRef, MTFrameCallback);
 typedef void  (*MTUnregisterContactFrameCallback_t)(MTDeviceRef, MTFrameCallback);
-typedef int   (*MTDeviceStart_t)(MTDeviceRef, int32_t mode);   // mode 0
-typedef int   (*MTDeviceStop_t)(MTDeviceRef);
+typedef int   (*MTDeviceStart_t)(MTDeviceRef, int32_t mode);   // mode 0; at most once per device per process
+// MTDeviceStop is deliberately NOT declared or resolved: never stop a shared device (§5.1).
 typedef bool  (*MTDeviceIsBuiltIn_t)(MTDeviceRef);
 typedef int   (*MTDeviceGetSensorSurfaceDimensions_t)(MTDeviceRef, int32_t *w, int32_t *h); // 1/100 mm
 typedef int   (*MTDeviceGetFamilyID_t)(MTDeviceRef, int32_t *familyID);
@@ -81,8 +81,9 @@ public final class MultitouchBridge: @unchecked Sendable {
 
     public func load() throws                    // dlopen + dlsym all symbols
     public func devices() -> [MTDevice]          // MTDeviceCreateList
-    public func start(_ device: MTDevice, sink: FrameSink)
-    public func stop(_ device: MTDevice)
+    public func attach(_ device: MTDevice, sink: FrameSink) -> Bool   // register callback (+ one MTDeviceStart per process)
+    public func detach(_ device: MTDevice)       // MTUnregisterContactFrameCallback only — never MTDeviceStop
+    public func detachAll()
 }
 
 public struct MTDevice: Sendable, Hashable {
@@ -105,7 +106,7 @@ Callback mechanics:
   - Drop `NotTracking` and `OutOfRange`.
   - Keep `Hover`/`Linger` as `.hovering`. The engine ignores hovering touches, but the visualizer can draw them faintly.
 - The callback builds a `TouchFrame` and calls `sink.receive`. It must return `0`.
-- The `CFMutableArray` returned by `MTDeviceCreateList` must stay retained for the lifetime of the devices. Store it in the bridge.
+- The `CFMutableArray` returned by `MTDeviceCreateList` must stay retained for the lifetime of the devices. Store it in the bridge. Since 1.0.1 the bridge *holds* each device's reference (and its list) for the life of the process and reuses it for every later registration (§5.1).
 
 Mapping `MTTouchState` to `TouchPhase`:
 
@@ -131,11 +132,31 @@ Mapping `MTTouchState` to `TouchPhase`:
 ## 5. `DeviceManager` (TouchCore + SystemIntegration glue)
 
 Responsibilities:
-- Enumerate devices at start. Start every device, or only the devices the user enabled in Settings ▸ Devices.
-- **Hot-plug:** Use `IOServiceAddMatchingNotification` for `AppleMultitouchDevice` (`kIOFirstMatchNotification` and `kIOTerminatedNotification`). On any change, debounce for 500 ms, then re-enumerate with `MTDeviceCreateList`. Stop removed devices and start new ones. This covers a Bluetooth Magic Trackpad connecting or disconnecting.
-- **Sleep/wake:** On `NSWorkspace.didWakeNotification`, wait 1 s, then stop, re-enumerate and start all devices. Devices often stop delivering frames after sleep.
-- **Watchdog:** If a device is reported running and the user is clearly using the trackpad, but no frame arrives for 10 s, restart that device. "Clearly using the trackpad" means the event tap sees `scrollWheel` or `gesture` events from it. Log this event. A CGEvent does not say which trackpad produced it, so a restart happens only when **every** running device has been silent for 10 s. The check runs only when activity is reported (`DeviceManager.noteTrackpadActivity()`), so it costs nothing while idle. Since M5 the app's event tap reports activity: an unmarked scroll with a scroll phase or a gesture-family event (mouse wheels and momentum don't count), checked once a second ([09 §12](09-system-integration.md#12-implementation-notes-m5)). Each restart is a `STATE` log line.
+- Enumerate devices at start. Attach to (register the frame callback of) every device, or only the devices the user enabled in Settings ▸ Devices. **No lifecycle step ever stops a device** (§5.1).
+- **Hot-plug:** Use `IOServiceAddMatchingNotification` for `AppleMultitouchDevice` (`kIOFirstMatchNotification` and `kIOTerminatedNotification`). On any change, debounce for 500 ms, then re-enumerate with `MTDeviceCreateList`. Unregister the callbacks of removed devices and attach new ones. This covers a Bluetooth Magic Trackpad connecting or disconnecting.
+- **Sleep/wake:** On sleep, unregister every callback. On `NSWorkspace.didWakeNotification`, wait 1 s, then re-enumerate and re-register every device (unregister + register). Devices often stop delivering frames after sleep.
+- **Session changes:** When the user's session becomes active again (fast user switching) or the screen unlocks, re-register every device after 1 s, the same way as after wake.
+- **Watchdog:** If a device is reported running and the user is clearly using the trackpad, but no frame arrives for 10 s, re-register that device (unregister + register; never stop/start). "Clearly using the trackpad" means the event tap sees `scrollWheel` or `gesture` events from it. Log this event. A CGEvent does not say which trackpad produced it, so a re-registration happens only when **every** attached device has been silent for 10 s. The check runs only when activity is reported (`DeviceManager.noteTrackpadActivity()`), so it costs nothing while idle. Since M5 the app's event tap reports activity: an unmarked scroll with a scroll phase or a gesture-family event (mouse wheels and momentum don't count), checked once a second ([09 §12](09-system-integration.md#12-implementation-notes-m5)). Each re-registration is a `STATE` log line.
 - Expose `devices: [DeviceInfo]` (observable on the main actor) and `frames: AsyncStream<TouchFrame>`, which merges all devices.
+
+### 5.1 Never stop a shared device (1.0.1)
+
+A trackpad is not Magic Touch's alone: the same device feeds the system's gesture pipeline (Mission Control, Spaces, pinch zoom, Notification Center…). **Magic Touch never calls `MTDeviceStop`, anywhere** — not in the app, `mtctl`, tests or benchmarks.
+
+*Why.* Builds before 1.0.1 called `MTDeviceStart(ref, 0)` when they began listening and `MTDeviceStop(ref)` when they stopped (quit, sleep, hot-plug rescan, watchdog, the end of every `mtctl dump`/`listen`/`doctor` run and a hardware test). After a day of development — the app reinstalled several times and dozens of `mtctl`/test processes starting and stopping the **built-in** trackpad — that trackpad lost every system gesture while pointing and scrolling kept working. It persisted with Magic Touch quit, survived a Dock restart and preference toggles, and WindowServer still received digitizer events. The external Magic Trackpad, which no Magic Touch process had opened that day, kept its gestures. Only a restart (or sleep/wake) restores the built-in pad. The leading hypothesis is that `MTDeviceStop` (possibly combined with many start/stop cycles from many processes) stops or reconfigures the shared device for the system's gesture pipeline. Whatever the exact call, the rule is: *don't disturb the shared device*.
+
+*The rules* (`MultitouchBridge`, `MultitouchDeviceProvider`, `DeviceManager`):
+- **Listening** is `MTRegisterContactFrameCallback`; **stopping listening** is `MTUnregisterContactFrameCallback` only. The provider protocol has `attach`/`detach`/`detachAll` and no stop operation; the bridge does not even resolve `MTDeviceStop`.
+- **`MTDeviceStart(ref, 0)` at most once per device per process**, on the first attach, and only if `MTDeviceIsRunning(ref)` reports false. It is never paired with a stop. When the process exits, the kernel closes its connection like after any other exit.
+- **Hold the device object.** The first reference seen for a device ID, and the `CFArray` it came from, stay alive for the life of the process; later enumerations reuse it, so a re-enumeration (wake, hot-plug, session change) never leads to a second start on a new device object. A built-in device is never released, even if an enumeration misses it. An external device that disappears from an enumeration is released (callback unregistered, never stopped); if it is plugged back in, it is a new IOKit device and gets its own single start.
+- **Every lifecycle event re-registers** (unregister + register): sleep/wake, screen unlock, user switch back, hot-plug and the watchdog.
+- Unit tests pin this with a fake provider (`DeviceManagerTests`) and with the real bridge code on fake C symbols (`BridgeLifecycleTests`), plus a source scan that only the DEBUG-only repro switch can resolve `MTDeviceStop`. The hardware test only enumerates.
+
+*What was measured* (macOS 27.0, MacBook built-in trackpad + Magic Trackpad, with a scratch probe that only registers callbacks and never calls start or stop): in a fresh process `MTDeviceIsRunning` is **false for both devices**, including the built-in pad the system is using. So "running" is per device object (per client), and `MTDeviceIsRunning` cannot tell whether the system is using a device. Whether frames arrive with only `MTRegisterContactFrameCallback` (no `MTDeviceStart`) needs a human touching the pad and is still open; until it is answered, the safe behaviour is the single start per device per process above. If it turns out frames arrive without a start, the next step is to drop `MTDeviceStart` entirely.
+
+*Repro switch.* `mtctl dump --legacy-stop` (DEBUG builds only, e.g. `swift build` → `.build/debug/mtctl`) restores the old behaviour — `MTDeviceStart` on every run and `MTDeviceStop` at the end — after a DANGEROUS banner and a 5-second Ctrl-C window, so the root cause can be confirmed deliberately on a device one is willing to reset with a restart. Release builds don't accept the flag and don't contain the `MTDeviceStop` symbol name.
+
+*Recovery.* If a trackpad lost its system gestures because of an older build, restart the Mac (or sleep and wake it). `mtctl doctor` explains this in its "System trackpad gestures" line.
 
 ```swift
 public struct DeviceInfo: Sendable, Identifiable, Hashable {
@@ -143,7 +164,7 @@ public struct DeviceInfo: Sendable, Identifiable, Hashable {
     public var name: String          // "Built-in Trackpad" / "Magic Trackpad"
     public var isBuiltIn: Bool
     public var surfaceSizeMM: SIMD2<Float>?
-    public var isRunning: Bool
+    public var isRunning: Bool           // attached (callback registered)
     public var framesPerSecond: Double   // measured, for Settings ▸ Devices
     public var enabled: Bool             // user setting
 }
@@ -151,7 +172,7 @@ public struct DeviceInfo: Sendable, Identifiable, Hashable {
 
 ## 6. `mtctl dump` (formerly `mtdump`)
 
-`mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10] [--list]` (`make dump`). M3 moved the M1 `mtdump` executable into `mtctl` unchanged ([13 §2](13-cli-and-verification.md#2-commands)).
+`mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10] [--list]` (`make dump`). It registers callbacks and unregisters them at the end; it never stops a device (§5.1). DEBUG builds also accept the DANGEROUS `--legacy-stop` repro switch (§5.1). M3 moved the M1 `mtdump` executable into `mtctl` unchanged ([13 §2](13-cli-and-verification.md#2-commands)).
 
 - It prints one line per frame: `t=… dev=… n=2 [#3 (0.81,0.42) v=(0.0,1.2) s=0.9] …`.
 - `--record` writes the `.mtrec` format defined in [13 §10](13-cli-and-verification.md#10-recording-format-mtrec).
@@ -165,7 +186,7 @@ public struct DeviceInfo: Sendable, Identifiable, Hashable {
 | A symbol is missing | `dlsym` returns NULL | Same as above, and the issue names the missing symbol. |
 | Layout mismatch | Sanity check (§2) | Same as above. Suggest updating the app. |
 | No devices | Empty list | Issue: "No trackpad found" in the menu and in `mtctl doctor`. Keep watching hot-plug. |
-| A device stops sending frames | Watchdog | Restart the device. Log it. |
+| A device stops sending frames | Watchdog | Re-register the device's callback (never stop/start it, §5.1). Log it. |
 | Input Monitoring is required (future macOS) | Devices start, but no frames arrive while the HID tap sees trackpad activity | Show the permission prompt for Input Monitoring. See [09](09-system-integration.md). |
 
 ## 8. Implementation notes (M1)
@@ -180,5 +201,5 @@ Where things live (adjusting §3 and §5 to the module boundaries of [02](02-arc
 - `DeviceManager` (TouchCore) drives the bridge through the `MultitouchDeviceProvider` protocol, which `MultitouchBridge` conforms to. TouchCore cannot import MTSBridge, and tests substitute a fake provider.
 - `DeviceManager` exposes `devices` (observable on the main actor) and a `FrameHub` (`hub`). `hub.frames()` returns a new `AsyncStream` per subscriber (`.bufferingNewest(256)`, drops counted per device), and `hub.history` is the lock-protected `FrameRingBuffer` (256 frames per device) that visualizers read without observation.
 - `TouchSource` is the protocol for anything that produces frames: `DeviceManager` (live) and `FakeTouchSource` (plays a `.mtrec`; used by previews, `--uitest` and tests).
-- The IOKit hot-plug and NSWorkspace sleep/wake observers live in `SystemIntegration.DeviceEventMonitor` (AppKit is not allowed in TouchCore). They call `devicesDidChange()` (debounced 500 ms), `systemWillSleep()` (stop all) and `systemDidWake()` (restart all after 1 s).
+- The IOKit hot-plug and NSWorkspace sleep/wake observers live in `SystemIntegration.DeviceEventMonitor` (AppKit is not allowed in TouchCore). They call `devicesDidChange()` (debounced 500 ms), `systemWillSleep()` (unregister all) and `systemDidWake()` (re-register all after 1 s); the runtime calls `sessionDidResume()` on screen unlock and user switch back. Since 1.0.1 none of them stops a device (§5.1).
 - The layout sanity check allows normalized positions in [-0.05, 1.05], because real contacts at the edge can read slightly outside the unit square. It runs per device on the first 200 contacts and then costs nothing.

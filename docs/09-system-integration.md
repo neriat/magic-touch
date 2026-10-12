@@ -121,8 +121,8 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 
 | Event | Handling |
 |---|---|
-| `NSWorkspace.willSleepNotification` | Stop devices, end any session, clear claims |
-| `NSWorkspace.didWakeNotification` | After 1 s: restart devices ([03 §5](03-touch-input.md#5-devicemanager-touchcore--systemintegration-glue)) and verify the event tap is enabled |
+| `NSWorkspace.willSleepNotification` | Unregister the device callbacks (never stop a device, [03 §5.1](03-touch-input.md#51-never-stop-a-shared-device-101)), end any session, clear claims |
+| `NSWorkspace.didWakeNotification` | After 1 s: re-enumerate and re-register the devices ([03 §5](03-touch-input.md#5-devicemanager-touchcore--systemintegration-glue)) and verify the event tap is enabled |
 | `NSWorkspace.sessionDidResignActiveNotification` (fast user switching) | Pause the engine and the tap |
 | `sessionDidBecomeActiveNotification` | Resume |
 | IOKit hot-plug | Re-enumerate devices |
@@ -181,10 +181,10 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
 
 **Sleep, wake, user switching, screen lock (§6)** — `DeviceEventMonitor` reports all of them (plus hot-plug); `MagicTouchRuntime.handleSystemEvent(_:)` handles them and writes one `STATE` line each.
 - Sleep, fast user switching and screen lock are **suspensions**: the engine context is paused and `GestureEngine.reset()` drops the session in progress, pending double-taps and deferred taps without firing, and clears the claim. Fast user switching also stops the event tap (restarted on return). The status file lists them in `suspended`.
-- Wake: the device manager restarts the devices after 1 s; 1.5 s after wake the runtime checks the event tap (`CGEvent.tapIsEnabled`, re-enabling it if needed) and logs `STATE  After wake: Built-in Trackpad running; event tap running (hid level)`.
+- Wake: the device manager re-registers the devices after 1 s (unregister + register; since 1.0.1 it never stops or restarts them, [03 §5.1](03-touch-input.md#51-never-stop-a-shared-device-101)); screen unlock and switching back to the user re-register them the same way; 1.5 s after wake the runtime checks the event tap (`CGEvent.tapIsEnabled`, re-enabling it if needed) and logs `STATE  After wake: Built-in Trackpad running; event tap running (hid level)`.
 - Hot-plug: `STATE  Trackpad connected or disconnected; re-enumerating devices`, then `STATE  Devices: …` when the list changes.
 - Screen lock pauses recognition as well as actions (the Playground that needed recognition while locked is gone).
-- Watchdog ([03 §5](03-touch-input.md#5-devicemanager-touchcore--systemintegration-glue)): the event tap stamps "trackpad activity" (an unmarked scroll with a scroll phase, or a gesture-family event; mouse wheels and momentum don't count) in an atomic. The runtime's 1-second status loop passes fresh activity (newer than the last check, at most 2 s old) to `DeviceManager.noteTrackpadActivity()`, which restarts devices that have all been silent for 10 s; each restart is a `STATE  Watchdog: …` line and counts in the status file (`watchdog.restarts`).
+- Watchdog ([03 §5](03-touch-input.md#5-devicemanager-touchcore--systemintegration-glue)): the event tap stamps "trackpad activity" (an unmarked scroll with a scroll phase, or a gesture-family event; mouse wheels and momentum don't count) in an atomic. The runtime's 1-second status loop passes fresh activity (newer than the last check, at most 2 s old) to `DeviceManager.noteTrackpadActivity()`, which re-registers devices that have all been silent for 10 s; each re-registration is a `STATE  Watchdog: …` line and counts in the status file (`watchdog.restarts`).
 
 **Tap to click (§4)** — the runtime reads `Clicking` from the built-in gestures when the config loads and passes it as `EngineContext.tapToClick`. With tap to click off, taps make no click, so tap and tip-tap claims don't suppress clicks (tip-taps still suppress scrolling and gestures). The status file and `mtctl doctor` show it.
 

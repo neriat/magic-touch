@@ -1,7 +1,12 @@
 import Observation
 
-/// Owns the multitouch devices: enumeration, start/stop, hot-plug, sleep/wake and the
-/// watchdog (docs/03 §5).
+/// Owns the multitouch devices: enumeration, callback registration, hot-plug, sleep/wake,
+/// session changes and the watchdog (docs/03 §5).
+///
+/// It never stops a device (docs/03 §5.1): every lifecycle event *re-registers* the frame
+/// callback (``MultitouchDeviceProvider/detach(deviceID:)`` then
+/// ``MultitouchDeviceProvider/attach(deviceID:sink:)``), and the provider starts each device
+/// at most once per process.
 ///
 /// The OS notifications live in `SystemIntegration` (`DeviceEventMonitor`), which calls
 /// ``devicesDidChange()``, ``systemWillSleep()`` and ``systemDidWake()``. This keeps
@@ -11,7 +16,7 @@ import Observation
 public final class DeviceManager: TouchSource {
     /// How long hot-plug notifications are debounced before re-enumerating.
     public static let hotPlugDebounce: Duration = .milliseconds(500)
-    /// How long to wait after wake before restarting the devices.
+    /// How long to wait after wake (or a session change) before re-registering the devices.
     public static let wakeDelay: Duration = .seconds(1)
 
     /// The known devices.
@@ -32,7 +37,8 @@ public final class DeviceManager: TouchSource {
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isAsleep = false
     @ObservationIgnored private var pendingWork: Task<Void, Never>?
-    @ObservationIgnored private var running: [UInt64: ContinuousClock.Instant] = [:]
+    /// Attached devices and when each was (re-)attached.
+    @ObservationIgnored private var attached: [UInt64: ContinuousClock.Instant] = [:]
     @ObservationIgnored private var watchdog = DeviceWatchdog()
 
     /// Creates a manager.
@@ -51,7 +57,7 @@ public final class DeviceManager: TouchSource {
         self.sleep = sleep
     }
 
-    /// Loads the bridge, enumerates and starts the devices.
+    /// Loads the bridge, enumerates the devices and attaches to them.
     public func start() {
         guard !isStarted else { return }
         do {
@@ -69,12 +75,12 @@ public final class DeviceManager: TouchSource {
         rescan()
     }
 
-    /// Stops every device.
+    /// Stops listening: unregisters every callback. The devices keep running for the system.
     public func stop() {
         pendingWork?.cancel()
         pendingWork = nil
-        provider.stopAll()
-        running.removeAll()
+        provider.detachAll()
+        attached.removeAll()
         isStarted = false
         markRunning()
         if case .unavailable = status { return }
@@ -90,41 +96,49 @@ public final class DeviceManager: TouchSource {
     /// Call on `NSWorkspace.willSleepNotification`.
     public func systemWillSleep() {
         guard isStarted else { return }
-        TouchCoreLog.devices.info("System will sleep; stopping devices")
+        TouchCoreLog.devices.info("System will sleep; unregistering device callbacks")
         pendingWork?.cancel()
         pendingWork = nil
         isAsleep = true
-        provider.stopAll()
-        running.removeAll()
+        provider.detachAll()
+        attached.removeAll()
         markRunning()
     }
 
-    /// Call on `NSWorkspace.didWakeNotification`. Restarts every device after a delay,
-    /// because devices often stop delivering frames after sleep.
+    /// Call on `NSWorkspace.didWakeNotification`. Re-enumerates and re-registers every device
+    /// after a delay, because devices often stop delivering frames after sleep.
     public func systemDidWake() {
         guard isStarted else { return }
-        TouchCoreLog.devices.info("System did wake; restarting devices shortly")
+        TouchCoreLog.devices.info("System did wake; re-registering devices shortly")
         isAsleep = false
-        schedule(after: Self.wakeDelay) { $0.restartAll() }
+        schedule(after: Self.wakeDelay) { $0.reattachAll() }
+    }
+
+    /// Call when the user's session becomes active again (fast user switching) or the screen
+    /// unlocks. Re-enumerates and re-registers every device after a short delay.
+    public func sessionDidResume() {
+        guard isStarted, !isAsleep else { return }
+        TouchCoreLog.devices.info("Session resumed; re-registering devices shortly")
+        schedule(after: Self.wakeDelay) { $0.reattachAll() }
     }
 
     /// Records that the user is clearly using the trackpad right now (the event tap saw a
-    /// scroll or gesture event). Restarts silent devices (docs/03 §5) and returns their IDs.
+    /// scroll or gesture event). Re-registers silent devices (docs/03 §5) and returns their IDs.
     @discardableResult
     public func noteTrackpadActivity(now: ContinuousClock.Instant = .now) -> [UInt64] {
         guard isStarted, !isAsleep else { return [] }
         let silent = watchdog.devicesToRestart(
-            runningSince: running,
+            runningSince: attached,
             lastFrameAt: { [hub] in hub.lastFrameAt(device: $0) },
             now: now
         )
         for id in silent {
-            TouchCoreLog.devices.notice("Watchdog: device \(id, privacy: .public) is silent; restarting it")
-            provider.stop(deviceID: id)
-            if provider.start(deviceID: id, sink: hub) {
-                running[id] = now
+            TouchCoreLog.devices.notice("Watchdog: device \(id, privacy: .public) is silent; re-registering it")
+            provider.detach(deviceID: id)
+            if provider.attach(deviceID: id, sink: hub) {
+                attached[id] = now
             } else {
-                running[id] = nil
+                attached[id] = nil
             }
         }
         if !silent.isEmpty { markRunning() }
@@ -152,38 +166,39 @@ public final class DeviceManager: TouchSource {
         }
     }
 
-    /// Re-enumerates, stops removed and disabled devices, and starts new ones.
+    /// Re-enumerates, detaches removed and disabled devices, and attaches new ones.
     func rescan() {
         guard isStarted, !isAsleep else { return }
         let found = provider.enumerateDevices()
         let foundIDs = Set(found.map(\.id))
-        for id in running.keys where !foundIDs.contains(id) || disabledDeviceIDs.contains(id) {
-            TouchCoreLog.devices.info("Stopping device \(id, privacy: .public)")
-            provider.stop(deviceID: id)
-            running[id] = nil
+        for id in attached.keys where !foundIDs.contains(id) || disabledDeviceIDs.contains(id) {
+            TouchCoreLog.devices.info("Detaching device \(id, privacy: .public)")
+            provider.detach(deviceID: id)
+            attached[id] = nil
         }
-        for device in found where running[device.id] == nil && !disabledDeviceIDs.contains(device.id) {
-            TouchCoreLog.devices.info("Starting device \(device.id, privacy: .public)")
-            if provider.start(deviceID: device.id, sink: hub) {
-                running[device.id] = .now
+        for device in found where attached[device.id] == nil && !disabledDeviceIDs.contains(device.id) {
+            TouchCoreLog.devices.info("Attaching device \(device.id, privacy: .public)")
+            if provider.attach(deviceID: device.id, sink: hub) {
+                attached[device.id] = .now
             }
         }
         devices = Self.describe(found, disabled: disabledDeviceIDs)
         markRunning()
     }
 
-    private func restartAll() {
+    /// Unregisters every callback, re-enumerates and registers again. Never stops a device.
+    private func reattachAll() {
         guard isStarted, !isAsleep else { return }
-        provider.stopAll()
-        running.removeAll()
+        provider.detachAll()
+        attached.removeAll()
         rescan()
     }
 
     private func bridgeDidFail(_ reason: String) {
         TouchCoreLog.devices.error("Bridge disabled itself: \(reason, privacy: .public)")
         pendingWork?.cancel()
-        provider.stopAll()
-        running.removeAll()
+        provider.detachAll()
+        attached.removeAll()
         isStarted = false
         markRunning()
         status = .unavailable(reason)
@@ -191,7 +206,7 @@ public final class DeviceManager: TouchSource {
 
     private func markRunning() {
         for index in devices.indices {
-            devices[index].isRunning = running[devices[index].id] != nil
+            devices[index].isRunning = attached[devices[index].id] != nil
         }
         guard isStarted else { return }
         status = devices.isEmpty ? .noDevices : .running
@@ -222,10 +237,10 @@ public final class DeviceManager: TouchSource {
     }
 }
 
-/// Decides which devices to restart because they stopped delivering frames (docs/03 §5).
+/// Decides which devices to re-register because they stopped delivering frames (docs/03 §5).
 ///
 /// The check only runs when something reports trackpad activity, so it costs nothing while
-/// idle. A device is restarted when it has been running for at least ``silenceThreshold``
+/// idle. A device is re-registered when it has been running for at least ``silenceThreshold``
 /// and delivered no frame in that time, **and** no other running device delivered one
 /// either. The event tap cannot tell which trackpad produced a scroll, so a recent frame on
 /// any device explains the activity.

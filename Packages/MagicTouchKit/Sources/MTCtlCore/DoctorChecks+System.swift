@@ -52,8 +52,8 @@ extension DoctorChecks {
                 DoctorCheck(
                     id: "watchdog", status: .info, title: "Device watchdog",
                     detail: watchdog.restarts == 0
-                        ? "armed (restarts a trackpad that sends no frames for 10 s while in use); no restarts"
-                        : "restarted \(watchdog.restarts) device(s) since launch (see the log's STATE lines)"))
+                        ? "armed (re-registers a trackpad that sends no frames for 10 s while in use); none yet"
+                        : "re-registered \(watchdog.restarts) device(s) since launch (see the log's STATE lines)"))
         }
         return checks
     }
