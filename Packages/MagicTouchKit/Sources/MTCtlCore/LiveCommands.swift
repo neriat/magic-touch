@@ -114,7 +114,8 @@ enum WatchEventsCommand {
             if json { Console.json(encodable: event) } else { print(event.line) }
         }
         let watcher = EventTapWatcher(
-            marker: MagicTouchMarker, all: parsed.has("all"), swallow: parsed.has("swallow"), handler: printEvent)
+            marker: MagicTouchMarker, testMarker: MagicTouchTestMarker, all: parsed.has("all"),
+            swallow: parsed.has("swallow"), handler: printEvent)
         do {
             try watcher.start()
         } catch {

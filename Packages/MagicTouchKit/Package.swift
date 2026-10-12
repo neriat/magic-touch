@@ -89,16 +89,19 @@ let package = Package(
         .testTarget(name: "ConfigTests", dependencies: ["ConfigModel", "ConfigStore"], swiftSettings: swiftSettings),
         .testTarget(name: "ActionKitTests", dependencies: ["ActionKit", "ConfigModel"], swiftSettings: swiftSettings),
         .testTarget(
+            name: "SystemIntegrationTests", dependencies: ["SystemIntegration", "ConfigModel"],
+            swiftSettings: swiftSettings),
+        .testTarget(
             name: "RuntimeTests",
             dependencies: [
                 "MagicTouchRuntime", "TouchScript", "ActionKit", "ConfigModel", "ConfigStore", "GestureEngine",
-                "TouchCore",
+                "TouchCore", "SystemIntegration",
             ],
             swiftSettings: swiftSettings
         ),
         .testTarget(
             name: "MTCtlTests",
-            dependencies: ["MTCtlCore", "TouchScript", "ConfigModel", "GestureEngine"],
+            dependencies: ["MTCtlCore", "TouchScript", "ConfigModel", "GestureEngine", "TouchCore"],
             swiftSettings: swiftSettings
         ),
     ],

@@ -51,18 +51,51 @@ public struct RuntimeStatus: Sendable, Codable, Hashable {
         public var loadedAt: Date?
     }
 
-    /// The event tap (from M4).
+    /// The event tap (docs/09 §3).
     public struct EventTap: Sendable, Codable, Hashable {
-        /// `notStarted`, `running` or `disabled`.
+        /// `notStarted`, `running (hid level)`, `running (session level)`, `failed: …`, `stopped`.
         public var state: String
+        /// How often macOS disabled the tap and it was re-enabled.
+        public var reenabled: Int?
+        /// The debug simulation (docs/13 §8): `running`, `claimed`, `finished: …`.
+        public var debugSimulation: String?
+
+        /// Creates the description.
+        public init(state: String, reenabled: Int? = nil, debugSimulation: String? = nil) {
+            self.state = state
+            self.reenabled = reenabled
+            self.debugSimulation = debugSimulation
+        }
     }
 
-    /// Suppression counters (from M4).
+    /// Suppression counters (docs/09 §3). The breakdown is optional so an older status file
+    /// still reads.
     public struct Suppression: Sendable, Codable, Hashable {
-        /// Events that leaked through a claimed session.
+        /// Scroll events that reached apps in a sequence that was then claimed.
         public var leaked: Int
-        /// Events swallowed.
+        /// Events swallowed (all kinds).
         public var swallowed: Int
+        /// Scroll events swallowed during claims.
+        public var scroll: Int?
+        /// Momentum events of suppressed sequences swallowed.
+        public var momentum: Int?
+        /// Gesture-family events swallowed.
+        public var gestures: Int?
+        /// Mouse down/up events swallowed.
+        public var clicks: Int?
+
+        /// Creates counters.
+        public init(
+            leaked: Int, swallowed: Int, scroll: Int? = nil, momentum: Int? = nil, gestures: Int? = nil,
+            clicks: Int? = nil
+        ) {
+            self.leaked = leaked
+            self.swallowed = swallowed
+            self.scroll = scroll
+            self.momentum = momentum
+            self.gestures = gestures
+            self.clicks = clicks
+        }
     }
 
     /// The format version.

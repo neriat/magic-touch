@@ -40,6 +40,38 @@ final class HUDController {
         }
     }
 
+    /// Shows the continuous variant (docs/07 §8): the rule's name with a level bar (volume) or a
+    /// step arrow. Repeated steps update it in place.
+    func showLevel(name: String, symbol: String, level: Double?, settings: HUDSettings) {
+        let panel = panel ?? makePanel()
+        self.panel = panel
+        let hosting = NSHostingView(
+            rootView: HUDLevelView(name: name, symbol: symbol, level: level, size: settings.size))
+        hosting.frame.size = hosting.fittingSize
+        panel.contentView = hosting
+        panel.setContentSize(hosting.fittingSize)
+        position(panel, settings: settings)
+        panel.alphaValue = 1
+        panel.orderFrontRegardless()
+        scheduleHide(panel)
+    }
+
+    private func scheduleHide(_ panel: NSPanel) {
+        hideTask?.cancel()
+        hideTask = Task { [weak self, weak panel] in
+            try? await Task.sleep(for: .milliseconds(950))
+            guard !Task.isCancelled, let panel else { return }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.25
+                panel.animator().alphaValue = 0
+            } completionHandler: {
+                Task { @MainActor in
+                    if self?.hideTask?.isCancelled == false || self?.hideTask == nil { panel.orderOut(nil) }
+                }
+            }
+        }
+    }
+
     private func makePanel() -> NSPanel {
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 300, height: 60), styleMask: [.nonactivatingPanel, .borderless],
@@ -65,6 +97,34 @@ final class HUDController {
             case .nearCursor: NSPoint(x: mouse.x + 16, y: mouse.y - size.height - 16)
             }
         panel.setFrameOrigin(origin)
+    }
+}
+
+/// The continuous HUD capsule: an icon, the rule's name and a level bar when the level is known.
+struct HUDLevelView: View {
+    let name: String
+    let symbol: String
+    let level: Double?
+    let size: HUDSettings.Size
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 18))
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.headline)
+                if let level {
+                    ProgressView(value: level)
+                        .progressViewStyle(.linear)
+                        .frame(width: size == .small ? 120 : 180)
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
+        .padding(8)
     }
 }
 
