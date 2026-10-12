@@ -7,4 +7,12 @@
 MT_TEAM_ID =
 MT_SIGN_IDENTITY = -
 
+// Sparkle (docs/10 §6). The appcast is published to GitHub Pages by release.yml.
+MT_SPARKLE_FEED_URL = https:/$()/neriat.github.io/magic-touch/appcast.xml
+// The EdDSA public key that signs updates (base64, from Sparkle's `generate_keys`). Empty
+// means "no updates": the app keeps Sparkle stopped. Release builds get it from this line
+// once it is filled in, or from the MT_SPARKLE_PUBLIC_KEY build setting (release.yml passes
+// the SPARKLE_PUBLIC_KEY repository variable). It is a public key, so committing it is fine.
+MT_SPARKLE_PUBLIC_KEY =
+
 #include? "Signing.xcconfig"

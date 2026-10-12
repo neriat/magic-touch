@@ -66,8 +66,8 @@ struct MenuBarMenu: View {
         if coordinator.loginItem == .requiresApproval {
             Button("Approve Launch at Login in System Settings…") { coordinator.openLoginItems() }
         }
-        Button("Check for Updates…") {}
-            .disabled(true)  // Sparkle arrives in M6.
+        Button("Check for Updates…") { coordinator.updater.checkForUpdates() }
+            .disabled(coordinator.updater.isConfigured && !coordinator.updater.canCheckForUpdates)
         Button("About Magic Touch") {
             NSApp.activate()
             NSApp.orderFrontStandardAboutPanel(nil)
