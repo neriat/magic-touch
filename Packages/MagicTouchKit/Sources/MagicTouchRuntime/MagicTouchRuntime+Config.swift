@@ -31,6 +31,13 @@ extension MagicTouchRuntime {
             let ruleSet = ruleSet
             let engine = engine
             Task { await engine.update(ruleSet: ruleSet) }
+            activity.level = snapshot.config.settings.logLevel
+            let disabled = Set(snapshot.config.settings.disabledDeviceIDs)
+            if let deviceManager, deviceManager.disabledDeviceIDs != disabled {
+                // Detaches or re-attaches callbacks only; devices are never stopped (docs/03 §5.1).
+                deviceManager.disabledDeviceIDs = disabled
+                activity.write("STATE", "Turned-off trackpads: \(disabled.isEmpty ? "none" : "\(disabled.count)")")
+            }
             logConfig(snapshot, kind: update.kind)
             if update.createdDefault { logStarterDecisions() }
             refreshConflicts()

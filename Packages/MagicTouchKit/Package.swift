@@ -23,6 +23,7 @@ let package = Package(
                 "MagicTouchRuntime",
                 "TouchScript",
                 "RuleEditing",
+                "MTCtlCore",
             ]
         ),
         .executable(name: "mtctl", targets: ["mtctl"]),
