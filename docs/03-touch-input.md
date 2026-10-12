@@ -112,12 +112,12 @@ Mapping `MTTouchState` to `TouchPhase`:
 | MT state | TouchPhase |
 |---|---|
 | MakeTouch (3) | `.began` (only if `id` was not already active) |
-| Touching (4) | `.moved` if the position changed by more than 0.0005 since the last frame, otherwise `.stationary` |
+| Touching (4) | `.moved` if the position moved more than 0.0005 from where the touch last reported `.began`/`.moved` (so slow drift still produces moves), otherwise `.stationary`. A Touching contact that was never seen begin (the device started mid-touch) is reported as `.began` |
 | BreakTouch (5) | `.ended` |
-| StartInRange, HoverInRange, LingerInRange | `.hovering` |
+| StartInRange, HoverInRange, LingerInRange | `.hovering`. If the id was active (it went from touching straight to hovering), synthesize `.ended` at its last touching position |
 | NotTracking, OutOfRange | dropped. If the id was active, synthesize `.ended` |
 
-**Empty frames:** MT sends a final frame with `numTouches == 0` when the last finger lifts. The bridge must forward it, because the engine uses it to close sessions.
+**Empty frames:** MT sends a final frame with `numTouches == 0` when the last finger lifts. The bridge must forward it, because the engine uses it to close sessions. An active id that is missing from a frame (including an empty one) gets a synthesized `.ended` at its last position in that frame. BreakTouch for an id that is not active is dropped.
 
 ## 4. Coordinate system
 
@@ -134,7 +134,7 @@ Responsibilities:
 - Enumerate devices at start. Start every device, or only the devices the user enabled in Settings ▸ Devices.
 - **Hot-plug:** Use `IOServiceAddMatchingNotification` for `AppleMultitouchDevice` (`kIOFirstMatchNotification` and `kIOTerminatedNotification`). On any change, debounce for 500 ms, then re-enumerate with `MTDeviceCreateList`. Stop removed devices and start new ones. This covers a Bluetooth Magic Trackpad connecting or disconnecting.
 - **Sleep/wake:** On `NSWorkspace.didWakeNotification`, wait 1 s, then stop, re-enumerate and start all devices. Devices often stop delivering frames after sleep.
-- **Watchdog:** If a device is reported running and the user is clearly using the trackpad, but no frame arrives for 10 s, restart that device. "Clearly using the trackpad" means the event tap sees `scrollWheel` or `gesture` events from it. Log this event.
+- **Watchdog:** If a device is reported running and the user is clearly using the trackpad, but no frame arrives for 10 s, restart that device. "Clearly using the trackpad" means the event tap sees `scrollWheel` or `gesture` events from it. Log this event. A CGEvent does not say which trackpad produced it, so a restart happens only when **every** running device has been silent for 10 s. The check runs only when activity is reported (`DeviceManager.noteTrackpadActivity()`), so it costs nothing while idle. The event tap that reports activity arrives in M5; until then the watchdog is dormant.
 - Expose `devices: [DeviceInfo]` (observable on the main actor) and `frames: AsyncStream<TouchFrame>`, which merges all devices.
 
 ```swift
@@ -167,3 +167,18 @@ public struct DeviceInfo: Sendable, Identifiable, Hashable {
 | No devices | Empty list | Show "No trackpad found" in the Playground. Keep watching hot-plug. |
 | A device stops sending frames | Watchdog | Restart the device. Log it. |
 | Input Monitoring is required (future macOS) | Devices start, but no frames arrive while the HID tap sees trackpad activity | Show the permission prompt for Input Monitoring. See [09](09-system-integration.md). |
+
+## 8. Implementation notes (M1)
+
+Measured on macOS 27.0 (build 26A428), Apple silicon, built-in trackpad (family 109, 124.8 × 76.8 mm):
+- Every symbol in §2 resolves with `dlsym`. `sizeof(MTTouch)` is 96 and the field offsets match the header. `layout_checks.c` pins them with `_Static_assert`s.
+- Real frames arrive at about 125 Hz (8 ms apart) and pass the sanity check. Positions are bottom-left origin as documented, and the empty frame after the last lift is delivered. On BreakTouch the framework zeroes `size`, `majorAxis` and `minorAxis`.
+- No frames arrive while nothing touches the pad, so an idle running device costs nothing.
+
+Where things live (adjusting §3 and §5 to the module boundaries of [02](02-architecture.md)):
+- `FrameSink` lives in `TouchCore`, so both the bridge and `TouchCore`'s `FrameHub` can use it.
+- `DeviceManager` (TouchCore) drives the bridge through the `MultitouchDeviceProvider` protocol, which `MultitouchBridge` conforms to. TouchCore cannot import MTSBridge, and tests substitute a fake provider.
+- `DeviceManager` exposes `devices` (observable on the main actor) and a `FrameHub` (`hub`). `hub.frames()` returns a new `AsyncStream` per subscriber (`.bufferingNewest(256)`, drops counted per device), and `hub.history` is the lock-protected `FrameRingBuffer` (256 frames per device) that visualizers read without observation.
+- `TouchSource` is the protocol for anything that produces frames: `DeviceManager` (live) and `FakeTouchSource` (plays a `.mtrec`; used by previews, `--uitest` and tests).
+- The IOKit hot-plug and NSWorkspace sleep/wake observers live in `SystemIntegration.DeviceEventMonitor` (AppKit is not allowed in TouchCore). They call `devicesDidChange()` (debounced 500 ms), `systemWillSleep()` (stop all) and `systemDidWake()` (restart all after 1 s).
+- The layout sanity check allows normalized positions in [-0.05, 1.05], because real contacts at the edge can read slightly outside the unit square. It runs per device on the first 200 contacts and then costs nothing.

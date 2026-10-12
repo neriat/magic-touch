@@ -38,13 +38,13 @@ All library code lives in one local Swift package, **`MagicTouchKit`**, with the
 | Target | Kind | Depends on | Responsibility | Spec |
 |---|---|---|---|---|
 | `CMultitouch` | C target | – | Header that declares the MultitouchSupport types and function-pointer typedefs. No linking. | [03](03-touch-input.md) |
-| `MTSBridge` | Swift | `CMultitouch` | Loads the framework at runtime with `dlopen`/`dlsym`, wraps devices, and forwards frames. **Only this target touches private API.** | [03](03-touch-input.md) |
+| `MTSBridge` | Swift | `CMultitouch`, `TouchCore` | Loads the framework at runtime with `dlopen`/`dlsym`, wraps devices, and forwards frames. **Only this target touches private API.** | [03](03-touch-input.md) |
 | `TouchCore` | Swift | – | Value types (`TouchPoint`, `TouchFrame`, `DeviceInfo`), the `TouchSource` protocol, `DeviceManager`, `FrameRingBuffer` and the recording format. | [03](03-touch-input.md), [08](08-playground.md) |
 | `GestureEngine` | Swift | `TouchCore`, `ConfigModel` | Sessions, recognizers, arbiter and claim state. Pure logic with **no AppKit**. Fully deterministic given frames and a clock. | [04](04-gesture-engine.md) |
 | `ConfigModel` | Swift | – | Codable model types: `Rule`, `Trigger`, `Zone`, `Action`, `Profile` and `Settings`. | [06](06-data-model.md) |
 | `ConfigStore` | Swift | `ConfigModel` | Loading, saving, migrations, file watching, import and export. | [06](06-data-model.md) |
 | `ActionKit` | Swift | `ConfigModel` | Executes actions through the `EventPoster`, `Workspace`, `ScriptRunner` and `WindowManager` protocols. | [05](05-actions.md) |
-| `SystemIntegration` | Swift | `TouchCore` | Permissions, `EventSuppressor` (the CGEventTap), reading system trackpad preferences, `FrontmostAppObserver`, secure-input detection and the login item. | [09](09-system-integration.md) |
+| `SystemIntegration` | Swift | `TouchCore`, `ConfigModel` | Permissions, `EventSuppressor` (the CGEventTap), reading system trackpad preferences, `FrontmostAppObserver`, secure-input detection, the login item, and `DeviceEventMonitor` (IOKit hot-plug and sleep/wake notifications for `DeviceManager`). | [09](09-system-integration.md) |
 | `MagicTouchUI` | Swift | all above | Reusable SwiftUI views: `TrackpadCanvas`, `ZoneEditor`, `GesturePreview`, `ActionPicker` and the Playground panels. | [07](07-ui-ux.md), [08](08-playground.md) |
 | **App target `MagicTouch`** | App | `MagicTouchKit`, Sparkle, KeyboardShortcuts | `@main` app, `AppCoordinator` composition root, menu bar, windows, onboarding and HUD. | [07](07-ui-ux.md) |
 | `mtdump` | CLI tool (package executable) | `MTSBridge`, `TouchCore` | Prints raw frames and records `.mtrec` files from the terminal. A debugging aid for M1. | [03](03-touch-input.md) |
