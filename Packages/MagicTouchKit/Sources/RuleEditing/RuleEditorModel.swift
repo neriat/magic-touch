@@ -121,6 +121,14 @@ public final class RuleEditorModel {
 
     /// The first rule that loads before the edit and not after it, or `nil`.
     static func newProblem(before: EditorSnapshot, after: EditorSnapshot) -> String? {
+        // A zone the loader would leave out (duplicate name, bad rectangle, …).
+        let zoneErrors = { (snapshot: EditorSnapshot) in
+            snapshot.loaded.errors.filter { $0.path.hasPrefix("zones[") }
+        }
+        let previousZones = Set(zoneErrors(before).map(\.message))
+        if let broken = zoneErrors(after).first(where: { !previousZones.contains($0.message) }) {
+            return "the zone would be invalid: \(broken.message)"
+        }
         let previous = Set(before.loaded.skippedRules.map(\.name))
         guard let broken = after.loaded.skippedRules.first(where: { !previous.contains($0.name) }) else {
             return after.loaded.skippedRules.count > before.loaded.skippedRules.count

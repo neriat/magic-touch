@@ -79,7 +79,13 @@ struct ZoneEditorPopover: View {
 
     private func save() {
         let rect = NormRect(x: x / 100, y: y / 100, width: width / 100, height: height / 100)
-        if let saved = context.model.setZone(name: name, rect: rect) { done(saved) }
+        let saved =
+            if let zone, !isNew {
+                context.model.updateZone(zone.id, ZoneChange(rect: rect))
+            } else {
+                context.model.createZone(name: name, rect: rect)
+            }
+        if let saved { done(saved) }
     }
 }
 

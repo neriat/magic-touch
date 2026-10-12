@@ -190,18 +190,19 @@ import Testing
     #expect(after.rule(named: "Volume Strip")?.trigger.zoneID == StableID.zone("Right Edge"))
 
     let zoned = try EditorSnapshot(
-        data: RuleEdits.setZone(name: "Pad Center", rect: NormRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4), in: after))
+        data: ZoneEdits.create(name: "Pad Center", rect: NormRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4), in: after)
+            .data)
     #expect(zoned.config.zones.contains { $0.name == "Pad Center" && $0.rect.width == 0.4 })
     #expect(zoned.loaded.errors.isEmpty)
     #expect(throws: ConfigDocument.EditError.self) {
-        try RuleEdits.setZone(name: "Tiny", rect: NormRect(x: 0, y: 0, width: 0.01, height: 0.5), in: after)
+        try ZoneEdits.create(name: "Tiny", rect: NormRect(x: 0, y: 0, width: 0.01, height: 0.5), in: after)
     }
 }
 
 @Test func presetZonesDeclaredByKeyCanBeEditedNumerically() throws {
     let before = try snapshot()
-    let data = try RuleEdits.setZone(
-        name: "Right Edge", rect: NormRect(x: 0.85, y: 0, width: 0.15, height: 1), in: before)
+    let data = try ZoneEdits.update(
+        StableID.zone("Right Edge"), ZoneChange(rect: NormRect(x: 0.85, y: 0, width: 0.15, height: 1)), in: before)
     let after = try EditorSnapshot(data: data)
     let zone = try #require(after.config.zones.first { $0.builtInPreset == .rightEdge })
     #expect(zone.rect.x == 0.85)
