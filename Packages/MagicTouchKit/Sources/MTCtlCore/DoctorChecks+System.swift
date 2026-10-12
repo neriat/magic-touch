@@ -24,9 +24,7 @@ extension DoctorChecks {
             checks.append(
                 DoctorCheck(
                     id: "loginItem", status: mark, title: "Launch at login", detail: loginItem.summary,
-                    fix: loginItem == .requiresApproval
-                        ? "System Settings ▸ General ▸ Login Items ▸ allow Magic Touch"
-                        : "install the app in /Applications, then use the menu's Launch at Login"))
+                    fix: loginItemFix(loginItem)))
         }
         if let typing = status.typing {
             let running = typing.tap == "running"
@@ -79,5 +77,15 @@ extension DoctorChecks {
         return DoctorCheck(
             id: "profiles", status: .info, title: "Profiles",
             detail: "frontmost \(app ?? "unknown"): \(activity.summary) (from the config)")
+    }
+
+    /// The doctor's hint for a login item state (shown for every state but `enabled`).
+    static func loginItemFix(_ state: LoginItem.State) -> String? {
+        switch state {
+        case .enabled: nil
+        case .requiresApproval: "System Settings ▸ General ▸ Login Items ▸ allow Magic Touch"
+        case .notRegistered: "turn on Launch at Login in the Magic Touch menu if you want it"
+        case .notFound: "move Magic Touch to /Applications and open it from there, then use the menu's Launch at Login"
+        }
     }
 }
