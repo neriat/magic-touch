@@ -10,6 +10,8 @@
 #     is closed again by sending the same notification.
 #   - Spaces: next, then previous.
 #   - The volume, apps the script launched and marker files are restored or removed at the end.
+#   - The pause-url case (M5) pauses the running app through magictouch://pause?minutes=1 and
+#     resumes it (cleanup resumes it too if the script stops early).
 #   - The suppression case (M4) needs the Debug app running (make run): it plays a claimed session
 #     through the app with `simulate --via-app` and posts 1-pixel test scrolls that carry a test
 #     marker; the swallowing probe drops any that get past the app's event tap.
@@ -65,6 +67,8 @@ cleanup() {
   if [[ $TEXTEDIT_WAS_RUNNING == 0 ]] && pgrep -x TextEdit >/dev/null; then
     "$MTCTL" probe quit com.apple.TextEdit --force >/dev/null
   fi
+  # Never leave the app paused by the pause-url case.
+  if [[ -n "${RESTORE_RESUME:-}" && -n "${APP_PATH:-}" ]]; then open -g -a "$APP_PATH" "magictouch://resume"; fi
   rm -rf "$MT_E2E_DIR"
 }
 trap cleanup EXIT
@@ -397,6 +401,87 @@ else
   else
     fail suppression "claimed=$CLAIMED sim=$SIM_STATUS phase1 seen=$PHASE1_SEEN swallowed=$SWALLOWED phase2 seen=$PHASE2_SEEN leaked $LEAKED_BEFORE → $LEAKED_AFTER; $(tr '\n' ' ' <"$MT_E2E_DIR/via-app.txt")"
   fi
+fi
+
+# ------------------------------------------------------------------------------- M5 cases
+
+# 23–24. Per-app profiles: "Safari Close Tab" (profile Safari) fires with Safari frontmost and
+# shadows the global "Close Tab"; with another app frontmost the global rule fires instead.
+# Dry run: only the recognition matters here (close-tab above already checks the ⌘W).
+"$MTCTL" simulate "3-finger swipe down" --zone "Top Edge" --frontmost com.apple.Safari --config "$CONFIG" --json \
+  >"$MT_E2E_DIR/safari.json" 2>&1
+SIM_OUT="$MT_E2E_DIR/safari.json"
+SHADOW=$(grep '"event":"sessionEnded"' "$SIM_OUT" | jq -r '.notCandidates[] | select(.rule == "Close Tab") | .reason')
+if [[ "$(action_rule)" == "Safari Close Tab" && "$(grep -c '"event":"action"' "$SIM_OUT")" == 1 ]]; then
+  pass safari-profile "--frontmost com.apple.Safari → \"Safari Close Tab\" fired; \"Close Tab\": $SHADOW"
+else
+  fail safari-profile "rule=$(action_rule); $(tr '\n' ' ' <"$SIM_OUT" | cut -c1-300)"
+fi
+"$MTCTL" simulate "3-finger swipe down" --zone "Top Edge" --frontmost com.apple.TextEdit --config "$CONFIG" --json \
+  >"$MT_E2E_DIR/textedit.json" 2>&1
+SIM_OUT="$MT_E2E_DIR/textedit.json"
+NOT_SAFARI=$(grep '"event":"sessionEnded"' "$SIM_OUT" \
+  | jq -r '.notCandidates[] | select(.rule == "Safari Close Tab") | .reason')
+SAFARI_FIRED=$(grep '"event":"action"' "$SIM_OUT" | jq -r '.rule' | grep -cx 'Safari Close Tab')
+if [[ "$(action_rule)" == "Close Tab" && $SAFARI_FIRED == 0 && "$NOT_SAFARI" == "profile Safari not active" ]]; then
+  pass safari-profile-other "--frontmost com.apple.TextEdit → \"Close Tab\" fired; \"Safari Close Tab\": $NOT_SAFARI"
+else
+  fail safari-profile-other "rule=$(action_rule) safari=[$NOT_SAFARI]"
+fi
+
+# 25. disableIn(apps): with the listed app frontmost no rule fires (exit 3).
+"$MTCTL" simulate "3-finger tap" --frontmost com.example.e2e-game --config "$CONFIG" --json \
+  >"$MT_E2E_DIR/disabled.json" 2>&1
+DISABLED_STATUS=$?
+REASON=$(grep '"event":"sessionEnded"' "$MT_E2E_DIR/disabled.json" \
+  | jq -r '.notCandidates[] | select(.rule == "Middle Click") | .reason')
+if [[ $DISABLED_STATUS == 3 && "$REASON" == "gestures disabled in com.example.e2e-game" ]]; then
+  pass disable-in-apps "--frontmost com.example.e2e-game → nothing fired (exit 3); Middle Click: $REASON"
+else
+  fail disable-in-apps "exit $DISABLED_STATUS reason=[$REASON]"
+fi
+
+# 26. Pause through the URL scheme: `open magictouch://pause?minutes=1` → the status file shows
+# paused and a gesture played through the app (--via-app) fires nothing; `resume` → it fires.
+# The URL goes to the running copy (open -a), not to whichever copy Launch Services prefers.
+# The pause state is restored at the end (cleanup resumes if the app was not paused before).
+if ! "$MTCTL" probe running com.magictouch.app >/dev/null || [[ "$(status_field '.process.pid')" == "" ]]; then
+  fail pause-url "the Magic Touch app is not running (make run)"
+else
+  APP_PATH=$(status_field '.process.bundlePath')
+  PAUSED_BEFORE=$(status_field '.paused')
+  [[ $PAUSED_BEFORE != true ]] && RESTORE_RESUME=1
+  open -g -a "$APP_PATH" "magictouch://pause?minutes=1"
+  for _ in $(seq 1 40); do [[ "$(status_field '.paused')" == true ]] && break; sleep 0.1; done
+  PAUSED=$(status_field '.paused')
+  UNTIL=$(status_field '.pausedUntil')
+  "$MTCTL" simulate "3-finger tap" --config "$CONFIG" --via-app >"$MT_E2E_DIR/paused.txt" 2>&1
+  PAUSED_SIM=$?
+  open -g -a "$APP_PATH" "magictouch://resume"
+  for _ in $(seq 1 40); do [[ "$(status_field '.paused')" == false ]] && break; sleep 0.1; done
+  RESUMED=$(status_field '.paused')
+  RESTORE_RESUME=""
+  "$MTCTL" simulate "3-finger tap" --config "$CONFIG" --via-app >"$MT_E2E_DIR/resumed.txt" 2>&1
+  RESUMED_SIM=$?
+  if [[ $PAUSED_BEFORE == true ]]; then open -g -a "$APP_PATH" "magictouch://pause?minutes=1"; fi
+  if [[ $PAUSED == true && $PAUSED_SIM == 3 && $RESUMED == false && $RESUMED_SIM == 0 ]]; then
+    pass pause-url "paused until $UNTIL: via-app $(tail -1 "$MT_E2E_DIR/paused.txt") (exit 3); resume: $(tail -1 "$MT_E2E_DIR/resumed.txt")"
+  else
+    fail pause-url "paused=$PAUSED sim=$PAUSED_SIM resumed=$RESUMED sim=$RESUMED_SIM; $(tr '\n' ' ' <"$MT_E2E_DIR/paused.txt") | $(tr '\n' ' ' <"$MT_E2E_DIR/resumed.txt")"
+  fi
+fi
+
+# 27. Per-app profiles inside the app: the same Safari rule fires through the app's engine.
+if "$MTCTL" probe running com.magictouch.app >/dev/null; then
+  "$MTCTL" simulate "3-finger swipe down" --zone "Top Edge" --frontmost com.apple.Safari --config "$CONFIG" --via-app \
+    >"$MT_E2E_DIR/via-safari.txt" 2>&1
+  if [[ $? == 0 ]] && grep -q 'finished: 1 event(s) (Safari Close Tab)' "$MT_E2E_DIR/via-safari.txt"; then
+    pass safari-via-app "--via-app --frontmost com.apple.Safari → $(tail -1 "$MT_E2E_DIR/via-safari.txt")"
+  else
+    fail safari-via-app "$(tr '\n' ' ' <"$MT_E2E_DIR/via-safari.txt")"
+  fi
+else
+  fail safari-via-app "the Magic Touch app is not running (make run)"
 fi
 
 echo
