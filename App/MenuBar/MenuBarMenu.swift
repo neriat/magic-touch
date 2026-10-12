@@ -4,6 +4,7 @@ import SwiftUI
 /// The v1.0 menu (docs/07 §0.2).
 struct MenuBarMenu: View {
     @Environment(AppCoordinator.self) private var coordinator
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let runtime = coordinator.runtime
@@ -50,6 +51,11 @@ struct MenuBarMenu: View {
 
         Divider()
 
+        Button("Edit Rules…") {
+            openWindow(id: "main")
+            NSApp.activate()
+        }
+        .keyboardShortcut(",")
         Button("Open Config") { coordinator.openConfig() }
             .keyboardShortcut("o")
         Button("Reveal Config in Finder") { coordinator.revealConfig() }

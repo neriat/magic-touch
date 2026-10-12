@@ -66,7 +66,7 @@ public enum RuleTester {
 
     /// Where the gesture starts: the centre of the rule's zone, or of the pad.
     public static func startPoint(for rule: Rule, zones: [Zone]) -> (Double, Double) {
-        guard let zoneID = rule.trigger.zoneID, let zone = zones.first(where: { $0.id == zoneID }) else {
+        guard let zone = ZoneLookup.zone(rule.trigger.zoneID, in: zones) else {
             return (0.5, 0.5)
         }
         return (zone.rect.x + zone.rect.width / 2, zone.rect.y + zone.rect.height / 2)
