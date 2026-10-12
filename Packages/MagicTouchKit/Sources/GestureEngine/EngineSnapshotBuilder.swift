@@ -23,7 +23,7 @@ extension EngineCore {
             fingerCount: session.fingerCount, maxFingerCount: session.maxFingerCount,
             contactCount: session.contactCount, centroid: features.centroid, startCentroid: features.startCentroid,
             translation: features.translation,
-            spreadRatio: features.startSpread > 0 ? features.spread / features.startSpread : 1,
+            spreadRatio: features.scale,
             rotation: features.rotation, duration: features.duration, startZoneIDs: startZones,
             claimedBy: session.claimedBy, candidates: candidates, excluded: device.excluded)
         outputs.append(.snapshot(snapshot))

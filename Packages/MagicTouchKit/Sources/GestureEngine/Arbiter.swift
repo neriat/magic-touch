@@ -10,12 +10,26 @@ extension EngineCore {
             let candidate = device.candidates[index]
             switch candidate.outcome {
             case .won:
-                if let signal = device.candidates[index].recognizer.update(session, now: now) {
+                if leftStayZone(candidate, session: session) && candidate.recognizer.toleratesLift
+                    && ruleSet.rules[candidate.ruleIndex].kind.isContinuous
+                {
+                    // A continuous claimant in a `.stay` zone ends when the fingers leave it.
+                    fire(&device, candidate: index, kind: .continuousEnded, now: now)
+                    device.candidates[index].outcome = .lost(.leftZone)
+                    let rule = ruleSet.rules[candidate.ruleIndex]
+                    emit(
+                        .candidateFailed(ruleID: rule.id, ruleName: rule.name, reason: .leftZone),
+                        session: session.id, device: session.deviceID, at: now)
+                } else if let signal = device.candidates[index].recognizer.update(session, now: now) {
                     handleClaimant(&device, candidate: index, signal: signal, now: now)
                 }
             case .active where session.claimedBy == nil:
                 if leftStayZone(candidate, session: session) {
                     fail(&device, candidate: index, .leftZone, at: now)
+                } else if candidate.wantsWin && ruleSet.rules[candidate.ruleIndex].kind.isContinuous {
+                    // A continuous gesture that began waits for higher candidates without
+                    // stepping; its movement turns into steps once it wins.
+                    continue
                 } else if let signal = device.candidates[index].recognizer.update(session, now: now) {
                     handle(&device, candidate: index, signal: signal, now: now)
                 }
@@ -50,7 +64,7 @@ extension EngineCore {
         switch signal {
         case .failed(let reason): fail(&device, candidate: index, reason, at: now)
         case .recognized, .began: device.candidates[index].wantsWin = true
-        case .step, .ended: break  // TODO(M5): continuous recognizers step only after winning
+        case .step, .ended: break  // continuous recognizers step only after winning
         }
     }
 
@@ -109,6 +123,10 @@ extension EngineCore {
         }
         switch device.candidates[index].recognizer.state {
         case .began, .changed: fire(&device, candidate: index, kind: .continuousBegan, now: now)
+        case .ended:
+            // It began, but only won when the session ended (a higher candidate was pending).
+            fire(&device, candidate: index, kind: .continuousBegan, now: now)
+            fire(&device, candidate: index, kind: .continuousEnded, now: now)
         default: fire(&device, candidate: index, kind: .discrete, now: now)
         }
     }
@@ -125,7 +143,9 @@ extension EngineCore {
             for old in replaced { releaseDeferred(blockedBy: old.sessionID, now: now) }
         }
         guard session.claimedBy == nil,
-            let waiting = device.candidates.firstIndex(where: { $0.isActive && $0.wantsWin })
+            let waiting = device.candidates.firstIndex(where: {
+                $0.isActive && $0.wantsWin && !ruleSet.rules[$0.ruleIndex].kind.isContinuous
+            })
         else { return }
         let rule = ruleSet.rules[device.candidates[waiting].ruleIndex]
         for other in device.candidates.indices
@@ -190,14 +210,19 @@ extension EngineCore {
     }
 
     /// Publishes the suppression flags for `rule` (docs/04 §7). Taps suppress the tap-to-click
-    /// pair (only 1- and 2-finger taps make clicks); everything else suppresses scrolling and
-    /// system gestures.
+    /// pair (only 1- and 2-finger taps make clicks); tip-taps suppress clicks, scrolling and
+    /// system gestures; everything else suppresses scrolling and system gestures.
     private mutating func claim(for rule: CompiledRule, session: Session, early: Bool, now: Double) {
         var state = claim.sessionSerial == session.serial ? claim : .none
         state.claimed = true
         state.sessionSerial = session.serial
         if rule.kind.isTapFamily {
             state.suppressClicks = state.suppressClicks || rule.fingers <= 2
+        } else if case .tipTap = rule.kind {
+            // The tapping finger may make a tap-to-click; the resting ones may start a scroll.
+            state.suppressClicks = true
+            state.suppressScroll = true
+            state.suppressGestures = true
         } else {
             state.suppressScroll = true
             state.suppressGestures = true

@@ -44,6 +44,17 @@ public final class MagicTouchRuntime {
     @ObservationIgnored public let activity: ActivityLog
     /// The touch source (`nil` for manual frames).
     @ObservationIgnored public let touchSource: (any TouchSource)?
+    /// The event tap that swallows what claimed sessions own (app only, docs/09 §3).
+    @ObservationIgnored public let suppressor: EventSuppressor?
+    /// A second claim the event tap honors: the debug simulation's engine publishes here
+    /// (docs/13 §9).
+    @ObservationIgnored public let debugClaim = ClaimStateCell()
+    /// The built-in gestures, read when the config loads (docs/09 §4).
+    public internal(set) var systemGestures: [SystemGesture] = []
+    /// The conflicts of the active config (docs/04 §9).
+    public internal(set) var conflicts: [Conflict] = []
+    /// The state of the debug simulation, for the status file.
+    public internal(set) var debugSimulation: String?
 
     // MARK: State
 
@@ -80,6 +91,9 @@ public final class MagicTouchRuntime {
     @ObservationIgnored var started = false
     @ObservationIgnored let startedAt = Date()
     @ObservationIgnored let logger = Logger(subsystem: "com.magictouch.app", category: "runtime")
+    @ObservationIgnored var lastCounters = EventSuppressor.Counters()
+    @ObservationIgnored var stepTotals: [UUID: Int] = [:]
+    @ObservationIgnored var starterDecisions: [StarterPack.Decision] = []
 
     enum StateKey {
         static let enabled = "MTEnabled"
@@ -94,22 +108,31 @@ public final class MagicTouchRuntime {
         let environment = ValidationEnvironment(appExists: { LiveWorkspace.isInstalled($0) })
         config = ConfigStore(
             url: options.configURL, allowsWriting: options.allowsConfigWrites, environment: environment)
+        let claimCell = options.claimCell ?? ClaimStateCell()
         switch options.source {
         case .manual:
             let clock = ManualClock(start: 0)
             manualClock = clock
-            engine = GestureEngine(clock: clock, autoTick: false)
+            engine = GestureEngine(clock: clock, autoTick: false, claimState: claimCell)
             touchSource = nil
         case .live:
             manualClock = nil
-            engine = GestureEngine()
+            engine = GestureEngine(claimState: claimCell)
             let manager = DeviceManager(provider: MultitouchBridge.shared)
             touchSource = manager
             deviceMonitor = DeviceEventMonitor.forwarding(to: manager)
         case .touchSource(let source):
             manualClock = nil
-            engine = GestureEngine()
+            engine = GestureEngine(claimState: claimCell)
             touchSource = source
+        }
+        if options.suppressesEvents {
+            let debugClaim = debugClaim
+            suppressor = EventSuppressor(marker: MagicTouchMarker) {
+                claimCell.loadPacked() | debugClaim.loadPacked()
+            }
+        } else {
+            suppressor = nil
         }
         dispatcher = ActionDispatcher(
             poster: services.poster, workspace: services.workspace, scripts: services.scripts,
@@ -129,13 +152,18 @@ public final class MagicTouchRuntime {
         config.onUpdate = { [weak self] update in self?.apply(update) }
         let defaultData: (() throws -> Data)? =
             options.allowsConfigWrites
-            ? { try StarterPack.data(system: .init(threeFingerTapLookUp: SystemGestureReader.threeFingerTapLookUp)) }
+            ? { [weak self] in
+                let starter = StarterPack.build(system: SystemGestureReader.read())
+                self?.starterDecisions = starter.decisions
+                return try ConfigWriter.encode(starter.config)
+            }
             : nil
         let update = config.load(defaultData: defaultData)
         createdDefaultConfig = update.createdDefault
 
         permissions.onChange = { [weak self] _ in self?.permissionsChanged() }
         permissionsChanged()
+        startSuppressorIfPossible()
         frontmost.onChange = { [weak self] _ in self?.pushContext() }
         frontmost.start()
 
@@ -164,6 +192,7 @@ public final class MagicTouchRuntime {
         frontmost.stop()
         deviceMonitor?.stop()
         touchSource?.stop()
+        suppressor?.stop()
         let engine = engine
         Task { await engine.stop() }
         writeStatusNow()

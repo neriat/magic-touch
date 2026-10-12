@@ -296,7 +296,7 @@ public actor GestureEngine {
 
 ## 11. Implementation notes (M2)
 
-M2 implements §1–8 and §10 for tap, double-tap, long-press, swipe and edge-swipe. Slide, pinch, rotate and tip-tap rules compile as invalid ("not supported yet") until M5. `ConflictAnalyzer` (§9) moves to M4. Where the code settles a question the sections above leave open, it does this:
+M2 implements §1–8 and §10 for tap, double-tap, long-press, swipe and edge-swipe. Slide, pinch, rotate and tip-tap rules compiled as invalid ("not supported yet") until M4 (§12). `ConflictAnalyzer` (§9) arrived in M4. Where the code settles a question the sections above leave open, it does this:
 
 **Sessions and counting (§2–3)**
 - A session lives while at least one *counted* contact is down. Palms and contacts in the bottom ignore margin neither open nor hold a session; they stay excluded, by touch ID, until they lift. A palm resting on the pad therefore does not stop taps from ending.
@@ -320,7 +320,7 @@ M2 implements §1–8 and §10 for tap, double-tap, long-press, swipe and edge-s
 
 **Arbitration and claims (§6–7)**
 - Candidates are kept sorted by score (ties by rule order). The highest-scored active candidate decides: if it recognized, it wins; if it is still possible, everything below waits. Tap deferral (§6.3) is this same rule, with an armed double-tap as the higher candidate that is still possible after the session ends. A deferred tap fires when its double-tap expires or fails, and is dropped (`deferralCancelled`) when the double-tap completes.
-- `suppressClicks` is set for 1- and 2-finger tap-family winners (tap-to-click makes no click for 3+ fingers). Reading the system tap-to-click setting arrives with the event tap (M5). A click-suppressing claim clears 150 ms after the session ends, to cover the tap-to-click pair; other claims clear after 100 ms.
+- `suppressClicks` is set for 1- and 2-finger tap-family winners (tap-to-click makes no click for 3+ fingers). Reading the system tap-to-click setting to skip the claim when tap-to-click is off is still open (M5). A click-suppressing claim clears 150 ms after the session ends, to cover the tap-to-click pair; other claims clear after 100 ms.
 - `claimEarly: true` on a swipe claims (scroll and gestures) when the rule is the top candidate at settle.
 - Replacing the rule set during a session makes the rest of that session ignored; the new rules apply from the next session.
 - A rule whose profile does not exist runs in the profile named "Default" (or a synthetic global one). Rules with an invalid finger count or a missing zone are skipped and listed as `invalid` in the snapshot.
@@ -331,3 +331,40 @@ M2 implements §1–8 and §10 for tap, double-tap, long-press, swipe and edge-s
 - Ticks use `clock.now` plus the offset to the latest frame's timestamp, so any clock lines up with the MultitouchSupport timebase.
 - `EngineOutput.snapshot` carries the NOW values (settled and maximum count, centroid, translation, spread ratio, duration, start zones, claim), the candidates (state, progress, fire count, waiting flag) and the excluded rules with an `ExclusionReason`. `EngineOutput.diagnostic` reports session start and end, candidate failures, claims and deferrals.
 - Test support: `EngineHarness` lives in the `EngineTestSupport` target (not in the product). Since M3, `TouchScript` is its own library target, because `mtctl simulate` uses it (docs/02 §2, docs/11 §2).
+
+## 12. Implementation notes (M4)
+
+M4 adds slide, pinch, rotate and tip-tap (each in its own file under `Recognizers/`) and the static conflict analysis. Where the code settles a question the sections above leave open, it does this:
+
+**Features (§2)**
+- `rotation` is computed: each frame, the mean angle change of the contacts around the centroid (short-axis geometry, unwrapped), accumulated in degrees, counter-clockwise positive. `scale` (new) is the spread ratio accumulated across finger-count changes; the snapshot's `spreadRatio` reports it. Both re-base like `translation`, so a finger landing or lifting does not make them jump.
+
+**Slide (§5.2)**
+- It begins when the movement along its axis reaches `slideActivation` with the axis at least 1.5× the other. It **fails** with `wrongMotion` if the other axis reaches `slideActivation` and dominates 1.5× first, so a swipe along the other axis (or nothing) can win instead of waiting for lift.
+- Steps are measured from the start of the slide (the activation distance counts), so a slide of distance *d* gives `floor(d / slideStep)` steps; `2-finger slide up 25%` gives 6 on a 16:10 pad. Positions are `Float`, so a step that is short by less than 0.0001 still counts.
+- `slideAcceleration`: the step shrinks linearly from 1.0× at 0.2 short-axis units/s to 0.5× at 1.0 units/s and above.
+- `.stay` zones: a slide that already won ends (`continuousEnded`, then `leftZone`) when a finger leaves the zone; `.start` slides continue.
+
+**Pinch and rotate (§5.2)** — shared by `MagnitudeTracker`
+- Discrete: recognized at `pinchMinScale` (spread ratio) or `rotateMinAngleDeg`; the opposite direction past the same threshold fails with `wrongMotion`; a centroid translation of `swipeMinDistance` before recognition fails them (`movedTooMuch`). Rotate gets the same translation guard as pinch.
+- Each fails with `wrongMotion` once the *other* motion reached its own threshold first (a pinch fails after the fingers turned 20°, a rotation after the spread changed 25%), so a pinch and a rotate rule on the same fingers never wait on each other until lift.
+- Continuous (`continuous: true`): begins at half the threshold in either direction, then steps every half threshold; the configured direction is +1, the opposite −1 (a "pinch out" zoom rule zooms back when the fingers pinch in).
+- Slides, pinches and rotates in a zone claim early (§7); on the Whole Pad they claim when they begin or recognize. `trigger.claimEarly` overrides both.
+
+**Tip-tap (§5.2)**
+- A tip-tap rule is a candidate when the settled count equals the **anchor** count (`fingers − 1`) and survives the count going up by the tapping finger and back down. A 1-finger tip-tap is invalid.
+- The tapping finger must land at least 0.1 s after the last anchor finger, lift within `tapMaxDuration` and move at most `tapMaxMovement`. Its side is its start x against the anchors' centroid. It fires as the tap lifts and repeats in the same session.
+- A moving or lifting anchor fails it (`movedTooMuch`, `interruptedByLift`); a tapping finger held too long fails it (`tooSlow`), and so does a tap on the wrong side (`wrongMotion`). After it fired, these only stop the repeats.
+- Its claim suppresses clicks (tap-to-click of the tapping finger) as well as scrolling and gestures.
+
+**Arbitration (§6)**
+- A continuous candidate that began but waits for a higher candidate is frozen (no steps). When it wins, its accumulated movement turns into steps on the next update. If it only wins at session end, it fires `continuousBegan` and `continuousEnded`.
+- An early claim is also taken later in the session, when the claiming candidate becomes the top one after a higher candidate failed (for example a 2-finger double-tap in the same zone that fails on movement).
+- `FailReason` adds `wrongMotion(actual:expected:)` and the unit `.degrees` for `tooShort`.
+
+**Conflict analysis (§9)** — `ConflictAnalyzer` in `ConfigStore`, with `SystemGesture` in `ConfigModel` (both pure, so they are table-tested). Only enabled rules are analysed. The runtime analyses every loaded config: each warning or error becomes a log line (`CONFIG  Conflict: ⚠ "Rule": …`) and one `config.conflicts` issue in the menu and status file. `Options.systemGestures` supplies the built-in gestures (tests pass a fixed list).
+- Identical trigger and scope: same profile, fingers, zone, zone mode and gesture → error on the later rule.
+- Overlapping zones with exclusive gestures: a slide against a swipe, edge-swipe or slide sharing an axis (diagonal swipes use both axes), same fingers, zones that share area, scopes that can be active together → warning.
+- Tap/double-tap pair (same fingers and zone) → info (a new severity, `ℹ`).
+- Duplicates an enabled built-in gesture: **warning** when Magic Touch can't suppress it (Dock gestures, Look up, smart zoom, Notification Center, three-finger drag), **info** when it can (two-finger pinch/rotate, secondary click, tap to click).
+- 2-finger swipe or slide on the Whole Pad → warning; 1-finger tap, double-tap, long-press, swipe or slide on the Whole Pad → error.

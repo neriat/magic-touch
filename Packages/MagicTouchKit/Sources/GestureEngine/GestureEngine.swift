@@ -38,16 +38,16 @@ public actor GestureEngine {
     ///   - executorQueue: The serial queue the actor runs on.
     ///   - autoTick: Whether the engine ticks itself every 16 ms while active. Tests turn this
     ///     off and call ``tick(now:)`` themselves.
+    ///   - claimState: Where the engine publishes its claim; a new cell by default.
     public init(
         clock: any EngineClock = .monotonic,
         executorQueue: DispatchSerialQueue = DispatchSerialQueue(
             label: "com.magictouch.engine", qos: .userInteractive),
-        autoTick: Bool = true
+        autoTick: Bool = true, claimState: ClaimStateCell = ClaimStateCell()
     ) {
         self.clock = clock
         self.queue = executorQueue
         self.autoTick = autoTick
-        let claimState = ClaimStateCell()
         self.claimState = claimState
         core = EngineCore(claimCell: claimState)
         (outputs, continuation) = AsyncStream.makeStream(of: EngineOutput.self, bufferingPolicy: .bufferingNewest(1024))

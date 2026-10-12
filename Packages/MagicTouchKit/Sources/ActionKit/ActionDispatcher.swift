@@ -31,14 +31,17 @@ public final class ActionDispatcher {
         self.now = now
     }
 
-    /// Runs a rule's action, honoring `enabled` and the cooldown.
+    /// Runs a rule's action, honoring `enabled` and the cooldown. Continuous steps
+    /// (`context.step` set) skip the cooldown: a slide's steps are one gesture.
     public func run(rule: Rule, context: ActionContext? = nil) async -> ActionReport {
         guard rule.enabled else { return ActionReport(result: .skipped(.disabled)) }
         let time = now()
-        if rule.cooldownMs > 0, let last = lastFired[rule.id], time - last < .milliseconds(rule.cooldownMs) {
-            return ActionReport(result: .skipped(.cooldown))
+        if context?.step == nil {
+            if rule.cooldownMs > 0, let last = lastFired[rule.id], time - last < .milliseconds(rule.cooldownMs) {
+                return ActionReport(result: .skipped(.cooldown))
+            }
+            lastFired[rule.id] = time
         }
-        lastFired[rule.id] = time
         let context =
             context
             ?? ActionContext(ruleName: rule.name, fingers: rule.trigger.fingers, gesture: rule.trigger.gesture.typeName)

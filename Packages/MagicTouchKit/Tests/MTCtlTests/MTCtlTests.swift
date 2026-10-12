@@ -60,11 +60,39 @@ import TouchScript
         try GesturePhrase(parsing: "2-finger edge-swipe from bottom").motion
             == .edgeSwipe(edge: .bottom, direction: .up))
     #expect(try GesturePhrase(parsing: "2-finger slide up 25%").motion == .slide(.up, distance: 0.25))
+    #expect(try GesturePhrase(parsing: "2-finger pinch out") == GesturePhrase(fingers: 2, motion: .pinch(.outward)))
+    #expect(try GesturePhrase(parsing: "pinch in") == GesturePhrase(fingers: 2, motion: .pinch(.inward)))
+    #expect(try GesturePhrase(parsing: "2-finger rotate cw 45").motion == .rotate(.clockwise, degrees: 45))
+    #expect(try GesturePhrase(parsing: "rotate ccw").motion == .rotate(.counterClockwise, degrees: 45))
+    #expect(try GesturePhrase(parsing: "tip-tap right") == GesturePhrase(fingers: 2, motion: .tipTap(.right)))
+    #expect(try GesturePhrase(parsing: "3-finger tip-tap left") == GesturePhrase(fingers: 3, motion: .tipTap(.left)))
+    #expect(try GesturePhrase(parsing: "tip-tap left").summary == "2-finger tip-tap left")
+    #expect(try GesturePhrase(parsing: "rotate cw 30").summary == "2-finger rotate cw 30")
+}
+
+@Test func phraseFramesForPinchRotateAndTipTap() throws {
+    let pinch = try GesturePhrase(parsing: "pinch out").script().frames()
+    let first = try #require(pinch.first?.touches)
+    let last = try #require(pinch.dropLast().last?.touches)
+    let startGap = abs(first[1].position.x - first[0].position.x)
+    let endGap = abs(last[1].position.x - last[0].position.x)
+    #expect(abs(endGap / startGap - 1.4) < 0.01)
+
+    let tipTap = try GesturePhrase(parsing: "tip-tap right").script(start: (0.4, 0.5)).frames()
+    #expect(tipTap.first?.touches.count == 1)
+    #expect(tipTap.map(\.touches.count).max() == 2)
+    let tapper = try #require(tipTap.first { $0.touches.count == 2 }?.touches.last)
+    #expect(tapper.position.x > 0.5)
+
+    let held = try GesturePhrase(parsing: "2-finger slide up 25%").script(options: .init(holdMs: 500)).frames()
+    let plain = try GesturePhrase(parsing: "2-finger slide up 25%").script().frames()
+    #expect(held.count == plain.count + 60)
 }
 
 @Test(arguments: [
     "tap", "6-finger tap", "3-finger", "3-finger wiggle", "4-finger swipe", "4-finger swipe sideways",
-    "3-finger tap now", "2-finger pinch out", "2-finger edge-swipe from middle", "2-finger slide up 300%",
+    "3-finger tap now", "2-finger pinch sideways", "2-finger edge-swipe from middle", "2-finger slide up 300%",
+    "1-finger tip-tap left", "tip-tap up", "rotate cw 400", "1-finger pinch in",
 ])
 func badPhrasesFail(_ phrase: String) {
     #expect(throws: GesturePhrase.ParseError.self) { try GesturePhrase(parsing: phrase) }

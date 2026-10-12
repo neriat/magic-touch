@@ -46,13 +46,22 @@ extension MagicTouchRuntime {
         public var emitsEngineOutputs: Bool
         /// Raise issues for missing permissions (the app does; `mtctl` checks them itself).
         public var reportsPermissionIssues: Bool
+        /// Run the `EventSuppressor` event tap (the app does; docs/09 §3).
+        public var suppressesEvents: Bool
+        /// Publish the engine's claim into this cell instead of a new one (the app's debug
+        /// simulation, docs/13 §9).
+        public var claimCell: ClaimStateCell?
+        /// Reads the built-in trackpad gestures for the conflict analysis (docs/09 §4). Tests
+        /// pass a fixed list, so results don't depend on the machine's settings.
+        public var systemGestures: @Sendable () -> [SystemGesture] = { SystemGestureReader.read() }
 
         /// Creates options.
         public init(
             configURL: URL = ConfigStore.defaultURL, source: Source = .live, execute: Bool = false,
             logFileURL: URL? = nil, statusFileURL: URL? = nil, allowsConfigWrites: Bool = false,
             watchConfig: Bool = false, frontmostOverride: String? = nil, stateStore: UserDefaults? = nil,
-            appVersion: String = "dev", emitsEngineOutputs: Bool = false, reportsPermissionIssues: Bool = false
+            appVersion: String = "dev", emitsEngineOutputs: Bool = false, reportsPermissionIssues: Bool = false,
+            suppressesEvents: Bool = false, claimCell: ClaimStateCell? = nil
         ) {
             self.configURL = configURL
             self.source = source
@@ -66,6 +75,8 @@ extension MagicTouchRuntime {
             self.appVersion = appVersion
             self.emitsEngineOutputs = emitsEngineOutputs
             self.reportsPermissionIssues = reportsPermissionIssues
+            self.suppressesEvents = suppressesEvents
+            self.claimCell = claimCell
         }
 
         /// The app's options: live input, actions, log and status files, config watching.
@@ -74,7 +85,7 @@ extension MagicTouchRuntime {
                 source: source, execute: true, logFileURL: ActivityLog.defaultURL,
                 statusFileURL: RuntimeStatus.defaultURL,
                 allowsConfigWrites: true, watchConfig: true, stateStore: stateStore, appVersion: version,
-                reportsPermissionIssues: true)
+                reportsPermissionIssues: true, suppressesEvents: true)
         }
     }
 
