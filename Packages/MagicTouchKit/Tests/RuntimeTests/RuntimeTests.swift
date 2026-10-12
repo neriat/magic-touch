@@ -81,11 +81,11 @@ private final class Fixture {
         let services = MagicTouchRuntime.Services(
             poster: poster, workspace: workspace, scripts: NoScripts(), windows: NoWindows(), system: system,
             permissions: Trusted())
-        return MagicTouchRuntime(
-            options: .init(
-                configURL: configURL, source: source, execute: execute, logFileURL: logURL, statusFileURL: statusURL,
-                watchConfig: watch),
-            services: services)
+        var options = MagicTouchRuntime.Options(
+            configURL: configURL, source: source, execute: execute, logFileURL: logURL, statusFileURL: statusURL,
+            watchConfig: watch)
+        options.systemGestures = { [] }
+        return MagicTouchRuntime(options: options, services: services)
     }
 
     var log: String { (try? String(contentsOf: logURL, encoding: .utf8)) ?? "" }
@@ -200,7 +200,9 @@ private func frames(_ phrase: String, at start: (Double, Double) = (0.5, 0.5)) t
     #expect(fixture.log.contains("CONFIG  Reloaded config.json: 1 rules"))
 
     try Data("{ nope".utf8).write(to: fixture.configURL)
-    for _ in 0..<100 where runtime.issues.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<100 where !runtime.issues.contains(where: { $0.id == "config.file" }) {
+        try? await Task.sleep(for: .milliseconds(20))
+    }
     #expect(runtime.ruleSet.rules.map(\.name) == ["Only"])
     #expect(runtime.issues.contains { $0.id == "config.file" })
     #expect(fixture.log.contains("ISSUE   Config file invalid — keeping the last valid rules"))

@@ -362,7 +362,7 @@ M4 adds slide, pinch, rotate and tip-tap (each in its own file under `Recognizer
 - An early claim is also taken later in the session, when the claiming candidate becomes the top one after a higher candidate failed (for example a 2-finger double-tap in the same zone that fails on movement).
 - `FailReason` adds `wrongMotion(actual:expected:)` and the unit `.degrees` for `tooShort`.
 
-**Conflict analysis (§9)** — `ConflictAnalyzer` in `ConfigStore`, with `SystemGesture` in `ConfigModel` (both pure, so they are table-tested). Only enabled rules are analysed.
+**Conflict analysis (§9)** — `ConflictAnalyzer` in `ConfigStore`, with `SystemGesture` in `ConfigModel` (both pure, so they are table-tested). Only enabled rules are analysed. The runtime analyses every loaded config: each warning or error becomes a log line (`CONFIG  Conflict: ⚠ "Rule": …`) and one `config.conflicts` issue in the menu and status file. `Options.systemGestures` supplies the built-in gestures (tests pass a fixed list).
 - Identical trigger and scope: same profile, fingers, zone, zone mode and gesture → error on the later rule.
 - Overlapping zones with exclusive gestures: a slide against a swipe, edge-swipe or slide sharing an axis (diagonal swipes use both axes), same fingers, zones that share area, scopes that can be active together → warning.
 - Tap/double-tap pair (same fingers and zone) → info (a new severity, `ℹ`).
