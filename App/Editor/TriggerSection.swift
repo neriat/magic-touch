@@ -6,7 +6,12 @@ import SwiftUI
 struct TriggerSection: View {
     @Binding var trigger: Trigger
     let zones: [Zone]
-    @State private var editingZone = false
+    /// Width ÷ height of the trackpad, for the zone preview.
+    var aspectRatio: Double = PadShape.defaultAspectRatio
+    /// Called with a zone drawn on the preview (option-drag): create it and use it.
+    var drawZone: (NormRect) -> Void = { _ in }
+    /// Opens the Zones screen at the rule's zone.
+    var editZones: () -> Void = {}
 
     var body: some View {
         Section("Trigger") {
@@ -24,7 +29,9 @@ struct TriggerSection: View {
                     Text("Whole Pad").tag(ZoneChoice.wholePad)
                     Section("Presets") {
                         ForEach(ZonePreset.allCases, id: \.self) { preset in
-                            Text(preset.defaultName).tag(ZoneChoice.preset(preset))
+                            // A renamed preset shows its name.
+                            Text(zones.first { $0.builtInPreset == preset }?.name ?? preset.defaultName)
+                                .tag(ZoneChoice.preset(preset))
                         }
                     }
                     let custom = zones.filter { $0.builtInPreset == nil }
@@ -35,20 +42,15 @@ struct TriggerSection: View {
                     }
                 }
                 .accessibilityIdentifier("zone")
-                Button {
-                    editingZone = true
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-                .buttonStyle(.borderless)
-                .help("Edit the zone numerically, or add a custom zone")
-                .accessibilityLabel(Text("Edit zone"))
-                .popover(isPresented: $editingZone, arrowEdge: .trailing) {
-                    ZoneEditorPopover(zone: currentZone) { zone in
-                        if let zone { trigger.zoneID = zone.id }
-                        editingZone = false
-                    }
-                }
+                Button("Edit Zones…", action: editZones)
+                    .help("Draw and edit zones")
+                    .accessibilityIdentifier("editZones")
+            }
+            VStack(spacing: 4) {
+                ZonePreview(zones: zones, selectedZoneID: currentZone?.id, aspectRatio: aspectRatio, onDraw: drawZone)
+                Text("Option-drag on the pad to draw a new zone for this rule.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if trigger.zoneID != nil {
                 Picker("Zone mode", selection: $trigger.zoneMode) {

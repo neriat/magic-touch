@@ -138,6 +138,21 @@ public enum ZoneHitTesting {
         return ordered
     }
 
+    /// The zones (in `drawOrder`) whose label goes in the bottom-left corner because a zone drawn
+    /// above covers their top-left corner (Left Edge under Top Edge, for example).
+    public static func labelsAtBottom(_ drawOrder: [Zone]) -> Set<UUID> {
+        var result: Set<UUID> = []
+        for (index, zone) in drawOrder.enumerated() {
+            let corner = (x: zone.rect.x + 0.01, y: zone.rect.maxY - 0.01)
+            let covered = drawOrder[(index + 1)...].contains { above in
+                corner.x >= above.rect.x && corner.x <= above.rect.maxX && corner.y >= above.rect.y
+                    && corner.y <= above.rect.maxY
+            }
+            if covered { result.insert(zone.id) }
+        }
+        return result
+    }
+
     /// What lies under `point` (in view coordinates): the selected zone's handles first (within
     /// `handleRadius` points), then the topmost zone that contains the point.
     public static func hit(
