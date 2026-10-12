@@ -56,6 +56,20 @@ public enum FailReason: Sendable, Hashable {
         }
     }
 
+    /// The case name, such as `movedTooMuch`, for logs.
+    public var code: String {
+        switch self {
+        case .tooSlow: "tooSlow"
+        case .tooShort: "tooShort"
+        case .movedTooMuch: "movedTooMuch"
+        case .wrongDirection: "wrongDirection"
+        case .fingerCountChanged: "fingerCountChanged"
+        case .leftZone: "leftZone"
+        case .lostToHigherPriority: "lostToHigherPriority"
+        case .interruptedByLift: "interruptedByLift"
+        }
+    }
+
     static func percent(_ value: Double) -> String {
         "\(Int((value * 100).rounded()))%"
     }
