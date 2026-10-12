@@ -23,6 +23,14 @@ There is no wizard in v1.0; that is Phase 2. On first launch the app:
 
 `mtctl doctor` is the self-service check for everything else.
 
+### 1.1a First launch with onboarding (Phase 2, G5)
+Since G5 the first launch opens the onboarding window ([07 §7](07-ui-ux.md#7-permissions-screen-and-onboarding)) instead of steps 2 and 3:
+1. At launch, before the runtime starts, the app notes whether `config.json` exists. If it doesn't (and the onboarding was never completed), it sets `MTOnboardingPending` in `UserDefaults`.
+2. The runtime writes the default config as before (step 1 above, with the built-in gestures considered).
+3. While `MTOnboardingPending` is set and `MTOnboardingCompleted` is not, the `"onboarding"` window is presented at launch, and the app neither shows the system Accessibility prompt by itself nor posts the welcome notification. The wizard's Accessibility page shows the prompt (Allow Access…) and polls `AXIsProcessTrusted()` every second.
+4. Finishing or closing the wizard sets `MTOnboardingCompleted`. Help ▸ Show Onboarding opens it again; Settings ▸ Advanced ▸ Reset Magic Touch… sets it pending again.
+5. Users who already had a config (upgrading from 1.0) don't see it at launch. `--request-accessibility` and `magictouch://request-accessibility` still show the prompt, so `mtctl doctor --fix` and `make grant` are unchanged.
+
 ### 1.2 Stable signing for development (important)
 macOS ties the Accessibility grant to the app's code signature. **Ad-hoc signed builds** (the M0 default when no team is configured) get a new signature on every build, so **the Accessibility grant is lost after every rebuild**. Gestures then silently stop posting events. Fix:
 - **Preferred:** sign Debug builds with a stable identity. Use an Apple Development certificate (`MT_TEAM_ID`), or a **local self-signed code-signing certificate**: `make dev-cert` (`scripts/dev-cert.sh`) creates one named "Magic Touch Dev", and `make build` uses it automatically when it exists (order: team, then dev certificate, then ad hoc; force one with `SIGN=team|dev|adhoc`).
@@ -46,6 +54,8 @@ macOS ties the Accessibility grant to the app's code signature. **Ad-hoc signed 
 - `SUEnableAutomaticChecks` = `YES`
 - `UTExportedTypeDeclarations` for `com.magictouch.rules` (`.magictouch`) and `com.magictouch.recording` (`.mtrec`)
 - `CFBundleDocumentTypes` for opening those files, which triggers import or replay
+
+**As built (G5).** Info.plist declares `com.magictouch.rules` (`.magictouch`, conforming to `public.json`) in `UTExportedTypeDeclarations`, and a `CFBundleDocumentTypes` entry (Viewer, Owner) for it: opening such a file sends it to `application(_:open:)`, which opens the import sheet ([06 §5](06-data-model.md#5-import-and-export)). `.mtrec` is not declared (recordings are an `mtctl` feature).
 
 **Entitlements** (`MagicTouch.entitlements`). The app is **not sandboxed**.
 - `com.apple.security.app-sandbox` = **false** (omit the key)
@@ -148,7 +158,8 @@ The fix action is "Open Trackpad Settings": `x-apple.systempreferences:com.apple
   - `magictouch://reload` reloads the config
   - `magictouch://request-accessibility` shows the system Accessibility prompt (`mtctl doctor --fix`)
   - Debug builds only: `magictouch://debug/simulate?…` ([13 §9](13-cli-and-verification.md#9-implementation-notes-m4))
-  - Phase 2: `magictouch://rule/<uuid>` opens the editor for a rule; `magictouch://import?url=…` asks for confirmation before importing
+  - Phase 2: `magictouch://rule/<uuid>` opens the editor for a rule; `magictouch://import?url=…` asks for confirmation before importing (neither is built yet; opening a `.magictouch` file imports it, §2)
+- **Reopen (G5):** opening the app again while it runs (Finder, Spotlight, `open -a`) shows the main window, which is the way back when Settings ▸ "Show menu bar icon" is off. With the icon off, the main window also opens at launch.
 
 ## 10. Privacy
 
