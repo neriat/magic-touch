@@ -20,10 +20,12 @@ let package = Package(
                 "ConfigStore",
                 "ActionKit",
                 "SystemIntegration",
+                "MagicTouchRuntime",
+                "TouchScript",
                 "MagicTouchUI",
             ]
         ),
-        .executable(name: "mtdump", targets: ["mtdump"]),
+        .executable(name: "mtctl", targets: ["mtctl"]),
     ],
     targets: [
         .target(name: "CMultitouch"),
@@ -38,6 +40,19 @@ let package = Package(
             dependencies: ["TouchCore", "ConfigModel"],
             swiftSettings: swiftSettings
         ),
+        // The gesture-description DSL (docs/11 §2). A library because `mtctl simulate` uses it.
+        .target(
+            name: "TouchScript", dependencies: ["TouchCore", "GestureEngine", "ConfigModel"],
+            swiftSettings: swiftSettings),
+        // The working product without UI (docs/02 §3), shared by the app and mtctl.
+        .target(
+            name: "MagicTouchRuntime",
+            dependencies: [
+                "MTSBridge", "TouchCore", "GestureEngine", "ConfigModel", "ConfigStore", "ActionKit",
+                "SystemIntegration",
+            ],
+            swiftSettings: swiftSettings
+        ),
         .target(
             name: "MagicTouchUI",
             dependencies: [
@@ -45,11 +60,20 @@ let package = Package(
             ],
             swiftSettings: swiftSettings
         ),
-        // Test support: the TouchScript DSL and EngineHarness (docs/11 §2). Not in the product.
+        // Test support: EngineHarness (docs/11 §2). Not in the product.
         .target(
-            name: "EngineTestSupport", dependencies: ["TouchCore", "GestureEngine", "ConfigModel"],
+            name: "EngineTestSupport", dependencies: ["TouchCore", "GestureEngine", "ConfigModel", "TouchScript"],
             swiftSettings: swiftSettings),
-        .executableTarget(name: "mtdump", dependencies: ["MTSBridge", "TouchCore"], swiftSettings: swiftSettings),
+        // mtctl's commands and argument parsing, as a library so tests can reach them (docs/13).
+        .target(
+            name: "MTCtlCore",
+            dependencies: [
+                "MagicTouchRuntime", "TouchScript", "MTSBridge", "TouchCore", "GestureEngine", "ConfigModel",
+                "ConfigStore", "ActionKit", "SystemIntegration",
+            ],
+            swiftSettings: swiftSettings
+        ),
+        .executableTarget(name: "mtctl", dependencies: ["MTCtlCore"], swiftSettings: swiftSettings),
         .testTarget(name: "TouchCoreTests", dependencies: ["TouchCore"], swiftSettings: swiftSettings),
         .testTarget(
             name: "MTSBridgeTests", dependencies: ["MTSBridge", "CMultitouch", "TouchCore"],
@@ -58,12 +82,25 @@ let package = Package(
             name: "MagicTouchUIKitTests", dependencies: ["MagicTouchUI", "TouchCore"], swiftSettings: swiftSettings),
         .testTarget(
             name: "GestureEngineTests",
-            dependencies: ["GestureEngine", "EngineTestSupport", "ConfigModel", "TouchCore"],
+            dependencies: ["GestureEngine", "EngineTestSupport", "TouchScript", "ConfigModel", "TouchCore"],
             resources: [.copy("../Fixtures")],
             swiftSettings: swiftSettings
         ),
         .testTarget(name: "ConfigTests", dependencies: ["ConfigModel", "ConfigStore"], swiftSettings: swiftSettings),
-        .testTarget(name: "ActionKitTests", dependencies: ["ActionKit"], swiftSettings: swiftSettings),
+        .testTarget(name: "ActionKitTests", dependencies: ["ActionKit", "ConfigModel"], swiftSettings: swiftSettings),
+        .testTarget(
+            name: "RuntimeTests",
+            dependencies: [
+                "MagicTouchRuntime", "TouchScript", "ActionKit", "ConfigModel", "ConfigStore", "GestureEngine",
+                "TouchCore",
+            ],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "MTCtlTests",
+            dependencies: ["MTCtlCore", "TouchScript", "ConfigModel", "GestureEngine"],
+            swiftSettings: swiftSettings
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -4,6 +4,7 @@ import Foundation
 import GestureEngine
 import Testing
 import TouchCore
+import TouchScript
 
 @Suite("GestureEngine actor")
 struct EngineActorTests {
