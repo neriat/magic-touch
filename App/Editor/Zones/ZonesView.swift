@@ -125,7 +125,7 @@ struct ZoneDetailView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                .toggleStyle(.switch)
+                .toggleStyle(.checkbox)
                 .controlSize(.small)
             }
             if let zone = context.zones.first(where: { $0.id == context.selectedZoneID }) {
