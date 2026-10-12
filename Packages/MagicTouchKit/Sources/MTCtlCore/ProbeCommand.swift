@@ -19,7 +19,7 @@ enum ProbeCommand {
     static func run(_ arguments: [String]) async throws(CommandFailure) -> ExitCode {
         guard let what = arguments.first else { throw CommandFailure("probe needs window, frontmost, running or quit") }
         let parsed = try ParsedArguments.parse(
-            Array(arguments.dropFirst()), flags: [], options: ["app"], maxPositionals: 1)
+            Array(arguments.dropFirst()), flags: ["force"], options: ["app"], maxPositionals: 1)
         switch what {
         case "window":
             return try window(bundleID: parsed.value("app"))
