@@ -60,7 +60,8 @@ let package = Package(
         .target(
             name: "MTCtlCore",
             dependencies: [
-                "MagicTouchRuntime", "TouchScript", "MTSBridge", "TouchCore", "GestureEngine", "ConfigModel",
+                "MagicTouchRuntime", "TouchScript", "MTSBridge", "CMultitouch", "TouchCore", "GestureEngine",
+                "ConfigModel",
                 "ConfigStore", "ActionKit", "SystemIntegration",
             ],
             swiftSettings: swiftSettings

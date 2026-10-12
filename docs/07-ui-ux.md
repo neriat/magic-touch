@@ -32,7 +32,7 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
 ──────────────
   Launch at Login                           (checkmark; SMAppService)
   Approve Launch at Login in System Settings…  (only while macOS waits for approval)
-  Check for Updates…                        (disabled until Sparkle lands in M6)
+  Check for Updates…                        (Sparkle; local builds without a key explain that updates are off)
   About Magic Touch
   Quit Magic Touch                     ⌘Q
 ```

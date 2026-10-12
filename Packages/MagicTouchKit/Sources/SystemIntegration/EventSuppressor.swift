@@ -213,6 +213,13 @@ public final class EventSuppressor: @unchecked Sendable {
         activityNanos.store(clock_gettime_nsec_np(CLOCK_UPTIME_RAW), ordering: .relaxed)
     }
 
+    /// Runs the callback body on `event` without a tap and returns whether it swallowed it.
+    /// For `mtctl bench` only (docs/11 §6); call it from one thread and never on a started
+    /// suppressor.
+    package func runCallbackBody(type: CGEventType, event: CGEvent) -> Bool {
+        handle(type: type, event: event) == nil
+    }
+
     /// The callback body: O(1), no allocation, no logging.
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {

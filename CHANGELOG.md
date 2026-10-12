@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-10-12
+
+The first release: a headless menu-bar agent driven by `config.json` and checked with `mtctl`.
+
 ### Added
+- **M6 — Release pipeline & 1.0.** Sparkle 2 updates ("Check for Updates…", daily automatic
+  checks, no system profiling; the EdDSA public key comes from the `MT_SPARKLE_PUBLIC_KEY` build
+  setting). Release scripts: `scripts/release.sh` (archive, Developer ID export, codesign and
+  `lipo -archs` checks), `scripts/make-dmg.sh`, `scripts/notarize.sh`, `scripts/update-cask.sh`,
+  `scripts/bump-version.sh`; `make release`, `make dmg` (an unsigned DMG without Developer ID)
+  and `make install` (Release build signed with the Magic Touch Dev identity, installed to
+  `/Applications`, `mtctl` to `~/.local/bin`, then `mtctl doctor --quick`). `release.yml` runs
+  on `v*` tags (signing, notarization, GitHub Release, appcast, Homebrew cask; each step that
+  needs a missing secret is skipped with a notice) and has an unsigned dry-run job;
+  `pages.yml` publishes the user docs (getting started, a config reference generated from the
+  schema, the `mtctl` reference, an FAQ), the appcast and `schema/v1.json`. The Homebrew cask
+  template is `Casks/magic-touch.rb`. `mtctl bench` times the hot paths against the
+  performance budgets. The status file reports `process.debugBuild`, and `scripts/e2e.sh`
+  skips its `--via-app` cases against a Release app.
 - **M5 — Profiles & system robustness.** Per-app profiles are reported everywhere: the status
   file (`frontmost`, `profiles`), `mtctl simulate` (`frontmost …, profiles: …`), `mtctl doctor`
   and a `STATE` log line when the active set changes; `simulate --via-app --frontmost` drives
@@ -44,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `replay` are unchanged.
 
 ### Fixed
+- Launch at Login no longer reads "unavailable (the system can't find this copy of the app)"
+  for an installed app that was never registered: `SMAppService` reports `.notFound` for that,
+  which now means "off". "Unavailable" is kept for copies on a read-only volume (the DMG) or
+  App Translocation copies, and each state has its own `mtctl doctor` hint.
 - `make build` and `make test-ui` regenerate the Xcode project first (`xcodegen generate
   --use-cache`), so a checkout whose generated project predates new `App/` files builds.
 - Two config backups written in the same millisecond no longer overwrite each other.

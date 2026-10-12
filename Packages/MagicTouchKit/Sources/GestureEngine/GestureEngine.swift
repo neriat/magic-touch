@@ -103,6 +103,30 @@ public actor GestureEngine {
         return publish()
     }
 
+    /// Processes `frames` like ``process(_:)``, ticking every `tickInterval` seconds between
+    /// them, and returns how long each `process` call took on the engine's queue (`mtctl bench`,
+    /// docs/11 §6). The ticks are not timed.
+    public func measureProcessing(_ frames: [TouchFrame], tickInterval: Double = 0.016) -> [Duration] {
+        let stopwatch = ContinuousClock()
+        var durations: [Duration] = []
+        durations.reserveCapacity(frames.count)
+        var last: Double?
+        for frame in frames {
+            if let last {
+                var time = last + tickInterval
+                while time < frame.timestamp - 1e-9 {
+                    tick(now: time)
+                    time += tickInterval
+                }
+            }
+            let start = stopwatch.now
+            process(frame)
+            durations.append(stopwatch.now - start)
+            last = frame.timestamp
+        }
+        return durations
+    }
+
     /// Drops every session and pending tap without firing anything and clears the claim
     /// (sleep, fast user switching, screen lock; docs/09 §6).
     public func reset() {

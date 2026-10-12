@@ -111,6 +111,8 @@ The milestone where Magic Touch becomes useful: real gestures run real actions, 
 - Pushing tag `v1.0.0` produces a notarized and stapled DMG, an updated appcast and an updated cask. This requires the Apple Developer secrets. Without them, the workflow is complete, but it is validated only with a dry-run job that builds an unsigned DMG.
 - All performance budgets in [11 §6](11-testing-quality.md#6-performance-budgets-enforced-by-tests-where-possible) are met.
 
+**As built (M6).** The pipeline is complete ([10 §6–§8](10-build-release.md#6-signing-and-notarization-release)); the one-time setup a real signed release needs is [10 §10](10-build-release.md#10-one-time-setup-for-real-releases). Until then the AC is met by the `release.yml` dry-run job (unsigned DMG artifact; it also runs on pull requests that touch the pipeline). Budgets are measured with `mtctl bench` and on the installed app ([11 §6](11-testing-quality.md#6-performance-budgets-enforced-by-tests-where-possible)). Additions: `make install`, `make bench`, `make docs`, and the Launch at Login status fix ([09 §8](09-system-integration.md#8-login-item)).
+
 ---
 
 ## Phase 2 — GUI (optional, after 1.0)

@@ -11,13 +11,24 @@ extension SimulateCommand {
         /// How long to wait for the app to pick the request up.
         static let pickUpTimeout = 5.0
 
+        /// The running app's status, if it is a Debug build (Release builds ignore debug URLs).
+        static func runningDebugApp() throws(CommandFailure) -> RuntimeStatus {
+            guard let status = try? RuntimeStatus.read(), status.isProcessAlive else {
+                throw CommandFailure("--via-app needs the Magic Touch app running (make run)")
+            }
+            if status.process.debugBuild == false {
+                throw CommandFailure(
+                    "--via-app needs a Debug build of the app; the running copy (\(status.process.bundlePath)) is a "
+                        + "Release build (make run, or make install INSTALL_CONFIG=Debug)")
+            }
+            return status
+        }
+
         @MainActor
         static func run(_ options: Options, start: (Double, Double), configURL: URL) async throws(CommandFailure)
             -> ExitCode
         {
-            guard let status = try? RuntimeStatus.read(), status.isProcessAlive else {
-                throw CommandFailure("--via-app needs the Magic Touch app running (make run)")
-            }
+            let status = try runningDebugApp()
             let request = DebugSimulationRequest(
                 phrase: options.phrase, start: SIMD2(start.0, start.1), holdMs: options.holdMs, device: options.device,
                 configPath: configURL.path, frontmost: options.frontmost)
