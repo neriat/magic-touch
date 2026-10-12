@@ -1,124 +1,126 @@
 # 12 — Roadmap & Milestones
 
-Build the milestones **in order**. Each milestone ends with a green CI, a short demo note in `CHANGELOG.md` under "Unreleased", and all of its acceptance criteria (AC) checked.
+**Direction: headless core first.** v1.0 is a menu-bar agent driven by `config.json` and verified through `mtctl`. GUI work (rule editor, zone tool, Playground panels, Trainer, onboarding wizard) is Phase 2, after the core works.
+
+Build the milestones **in order**. Each milestone ends with:
+- green CI
+- a short entry in `CHANGELOG.md` under "Unreleased"
+- every acceptance criterion (AC) checked, with evidence in the PR
+- **from M3 on, agent-run end-to-end verification:** the output of `scripts/e2e.sh` (see [13 §6](13-cli-and-verification.md#6-end-to-end-script-scriptse2esh)) pasted in the PR. Checks that need real fingers go in a short "hands-on" list for the human. They confirm the result; they are never the only proof.
 
 ---
 
-## M0 — Scaffold & CI
+## M0 — Scaffold & CI ✅ (merged)
+Repo layout, XcodeGen project, `MagicTouchKit` package with empty targets, Makefile, lint, CI, and the menu-bar app shell.
+
+## M1 — Touch input ✅ (merged)
+MultitouchSupport bridge, `TouchCore` types, `DeviceManager` (hot-plug, sleep/wake), the `.mtrec` format, `mtdump`, and a basic live finger view. The live view is **frozen**: it is kept, but it gets no new features in v1.0.
+
+## M2 — Gesture engine core (in progress)
 **Tasks**
-- Repo layout from [10 §1](10-build-release.md#1-repository-layout): `project.yml`, `Package.swift` with empty targets, Makefile, lint configs, LICENSE, CONTRIBUTING, issue and PR templates.
-- `ci.yml` workflow.
-- An app shell: a `MenuBarExtra` with Quit, and an empty main window with the sidebar sections as placeholders.
+- `ConfigModel` types ([06 §2](06-data-model.md#2-swift-model-configmodel)).
+- `GestureEngine`: sessions, settling, palm rejection, candidate filter, the **tap, double-tap, long-press, swipe (4- and 8-way) and edge-swipe** recognizers, the arbiter, claims and dry run ([04](04-gesture-engine.md)).
+- The `TouchScript` DSL and `EngineHarness`, with the [11 §3](11-testing-quality.md#3-required-engine-test-cases-minimum) cases for these gestures.
+- The app feeds live frames to the engine with a **hard-coded rule set** and logs every recognized gesture and failure reason with `os.Logger` (category `engine`). No Playground panels. No actions yet.
 
 **AC**
-- `make bootstrap generate build test lint` succeeds locally from a clean clone.
-- CI is green on a PR.
-- The app launches as a menu-bar app (no Dock icon), and the menu opens the main window.
-
-## M1 — Touch input & raw visualizer
-**Tasks**
-- `CMultitouch` header, `MTSBridge` with dlopen loading, the layout sanity check, the callback table, and device enumeration.
-- `TouchCore` types, `FrameRingBuffer`, `DeviceManager` (hot-plug and sleep/wake), and the `mtdump` CLI with `--record`.
-- `TrackpadCanvas` (MagicTouchUI) drawing live fingers. A basic Playground screen with the mirror only.
-
-**AC**
-- `swift run mtdump` prints frames when you touch the trackpad. The coordinates match [03 §4](03-touch-input.md#4-coordinate-system): bottom-left is (0,0).
-- The Playground shows fingers with IDs and trails at the display refresh rate. Idle CPU is about 0% when not touching.
-- A Magic Trackpad connected or disconnected while running appears or disappears within 2 s. The device keeps working after sleep/wake.
-- The `.mtrec` recording format is written and read (round-trip test).
-
-## M2 — Gesture engine: core
-**Tasks**
-- `ConfigModel` types (rules, zones, gestures; actions as types only).
-- `GestureEngine`: sessions, settling, features, candidate filter, the **tap, double-tap, long-press, swipe (4 and 8 directions) and edge-swipe** recognizers, the arbiter, and `ClaimState`.
-- The `TouchScript` DSL, `EngineHarness`, and the test cases from [11 §3](11-testing-quality.md#3-required-engine-test-cases-minimum) for these gestures.
-- The Playground recognizer panel and event log. Rules come from a hard-coded test config.
-
-**AC**
-- All engine tests pass with ≥ 90% line coverage in `GestureEngine`.
-- In the Playground, with a hard-coded "3-finger tap" rule, the log shows "✅ recognized" on a tap, and "✕ moved X% > 3%" when moving.
+- All engine tests pass, with ≥ 90% line coverage in `GestureEngine`.
 - Engine `process` p99 < 200 µs with 50 rules (benchmark test).
+- Hands-on: `log stream --level info --predicate 'subsystem == "com.magictouch.app" AND category == "engine"'` shows "recognized" for a 3-finger tap, and a failure reason when the fingers move during the tap.
 
-## M3 — Actions core
+## M3 — It works end to end ⭐
+The milestone where Magic Touch becomes useful: real gestures run real actions, driven by `config.json`.
+
 **Tasks**
-- `ActionKit`: the dispatcher, `EventPoster` (live and recording), and these actions: mouseClick, keyShortcut, systemKey, adjust, stepped, system commands with `DockBridge` and fallbacks, openApp/URL/File, shortcut, appleScript, shell, window, sequence, none.
-- `PermissionCenter` (Accessibility check and request), and a basic Permissions screen.
-- Wire the pipeline: engine → dispatcher.
-- HUD (basic) and haptics.
+- **`ConfigStore`:**
+  - load, validate, atomic save, file watching with live reload, backups, and the migration scaffold
+  - the JSON Schema file
+  - the Starter Pack written as the default config on first launch ([01 §4](01-product.md#4-starter-pack-default-config))
+  - the readable shortcut syntax (`"keys": "cmd+shift+t"`)
+- **`ActionKit` with every action** in [05](05-actions.md), except the continuous `adjust` stepping, which is M4:
+  - mouse, keys, system keys, system commands (with `DockBridge` and fallbacks)
+  - open app, URL and file
+  - Shortcuts, AppleScript, shell
+  - window management, sequence, none
+- **`MagicTouchRuntime`** ([02 §3](02-architecture.md#3-composition-root-magictouchruntime)) with `ActivityLog` (log file, recent triggers, issues) and the status file ([13 §5](13-cli-and-verification.md#5-app-status-file)). The app target becomes a thin wrapper around it.
+- **`PermissionCenter`:** the Accessibility check and prompt on first launch, and issues for missing permissions ([09 §1](09-system-integration.md#1-permissions)).
+- **The v1.0 menu bar** ([07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud)), the HUD toast and haptics.
+- **`mtctl`** with `validate`, `init`, `run-action`, `simulate`, `replay`, `listen`, `doctor`, `watch-events` and `dump`. The `TouchScript` DSL moves to its own library target.
+- **`make dev-cert`**: a stable local signing identity, so the app's Accessibility grant survives rebuilds ([09 §1.2](09-system-integration.md#12-stable-signing-for-development-important)).
+- **`scripts/e2e.sh`** with the M3 cases ([13 §6](13-cli-and-verification.md#6-end-to-end-script-scriptse2esh)), and `scripts/e2e-config.json`.
+
+**AC (agent-verified)**
+- `mtctl validate` passes on the default config. It fails with exit code 2 and a clear message on a config with a broken rule, and the app keeps running with the last valid rules.
+- `mtctl run-action` works for every action type with an effect probe ([13 §3](13-cli-and-verification.md#3-effect-probes)). At minimum: middle click, ⌘W, volume up, open Terminal, a shell marker file, an AppleScript marker file, and left-half window.
+- `scripts/e2e.sh` passes. It covers the user's original examples:
+  - **3-finger tap → middle click** (watch-events shows `otherMouseDown/Up` button 2)
+  - **4-finger swipe up / down / left / right → Mission Control / App Exposé / next and previous Space** (watch-events shows the posted command)
+  - **2-finger swipe up in Left Edge → open an app** (`pgrep` finds it)
+- Editing `config.json` while the app runs takes effect within 1 s. The log shows `CONFIG Reloaded`.
+- `mtctl doctor` reports permissions, devices and the config correctly, including a missing Accessibility grant.
+
+**Hands-on (human)**
+- With the app running and Accessibility granted:
+  - a 3-finger tap on a Safari link opens it in a new tab
+  - a 4-finger swipe up opens Mission Control (if the built-in gesture is off)
+  - each of these appears as `FIRED` in `~/Library/Logs/MagicTouch/magictouch.log`
+
+## M4 — Zones, continuous gestures & scroll suppression
+**Tasks**
+- Recognizers: **slide, pinch and rotate (discrete and continuous), and tip-tap**. Zone modes `start`, `stay` and `centroid`.
+- Continuous actions: `adjust` (volume, brightness, keyboard backlight, scroll, zoom, tabs, Spaces) and `stepped`.
+- **`EventSuppressor`** (the CGEventTap, [09 §3](09-system-integration.md#3-event-tap-eventsuppressor)): claims, momentum suppression, click suppression, re-enable on timeout, and the leak counter in the status file.
+- `SystemGestureReader` and `ConflictAnalyzer`, reported by `mtctl validate`, `mtctl doctor` and the log.
+- New e2e cases.
+
+**AC (agent-verified)**
+- `mtctl simulate "2-finger slide up 25%" --zone "Right Edge" --execute` raises the output volume by about 6 steps. The volume probe confirms it. Sliding down lowers it.
+- Pinch, rotate and tip-tap rules fire in `simulate` with the expected direction, and tests cover every new recognizer.
+- `mtctl validate` reports the conflict scenarios in [04 §9](04-gesture-engine.md#9-static-conflict-analysis-used-by-the-editor) against the current system gesture settings.
+- `scripts/e2e.sh` passes with the new cases.
+
+**Hands-on (human)**
+- **Volume strip:** 2 fingers sliding in the right 20% change the volume in steps, with the native HUD. The page under the cursor does **not** scroll: `mtctl doctor` shows the leak counter at ≤ 1 per session. Normal 2-finger scrolling elsewhere still works.
+
+## M5 — Profiles & system robustness
+**Tasks**
+- Per-app profiles: `FrontmostAppObserver`, app-scoped resolution with shadowing, and disable-in-apps ([04 §8](04-gesture-engine.md#8-context-frontmost-app-and-profiles)).
+- Launch at login, single instance, the URL scheme (toggle, pause, reload), and pause with a timer.
+- Hardening:
+  - sleep/wake and hot-plug, including a watchdog that uses event-tap activity
+  - fast user switching and screen lock
+- Ignore-after-typing (Input Monitoring) and Secure Input handling.
+- `mtctl doctor --export` diagnostics bundle.
+
+**AC (agent-verified)**
+- `mtctl simulate` with a `--frontmost com.apple.Safari` override fires a Safari-only rule, and does not fire it with another bundle ID.
+- `open magictouch://pause?minutes=1` → the status file shows paused, and simulated gestures don't fire in the app.
+- Unit tests cover profile resolution, the pause timer and the secure-input skip.
+
+**Hands-on (human)**
+- A Safari-only "3-finger swipe down → ⌘W" works only in Safari.
+- Gestures keep working after sleep/wake and after reconnecting a Magic Trackpad.
+
+## M6 — Release pipeline & 1.0 (headless)
+**Tasks**
+- Sparkle integration, signing and notarization scripts, `release.yml`, the appcast on Pages, and the Homebrew tap and cask ([10](10-build-release.md)).
+- User docs: getting started, a config reference generated from the schema, the `mtctl` reference, and an FAQ on permissions and conflicts.
 
 **AC**
-- With the hard-coded rules: a 3-finger tap middle-clicks (it opens a link in a new tab in Safari), and a 4-finger swipe up opens Mission Control.
-- Volume keys show the native volume HUD.
-- Unit tests assert the `SyntheticEvent`s for every action type.
-- Without Accessibility, actions are skipped with a visible issue, and the app does not crash.
-
-## M4 — Config store & Rule editor
-**Tasks**
-- `ConfigStore`: load, save, debounce, file watching, validation, migration scaffold, and backups. The JSON Schema file.
-- Rules list and rule inspector ([07 §3](07-ui-ux.md#3-main-window)): the finger picker, zone picker (presets only), gesture picker with animated previews, action picker with all field editors, the shortcut recorder and the app picker.
-- Undo, the dry-run-by-default flow with Go Live, and the Starter Pack.
-- Import and export of `.magictouch` files, including the script review sheet.
-
-**AC**
-- The user can create the 4 example rules from the original request entirely in the UI. They persist across relaunch, and each one works.
-- Hand-editing `config.json` while the app runs is reflected within 1 s. An invalid edit shows an issue, and the app keeps the last valid rules.
-- Export → delete all → import restores an identical config.
-
-## M5 — Zones, continuous gestures & suppression
-**Tasks**
-- The Zones screen with the drawing and resizing editor, snapping, and live fingers.
-- Custom zones in the rule editor.
-- Recognizers: **slide, pinch, rotate (discrete and continuous), and tip-tap**. Zone modes start, stay and centroid.
-- `EventSuppressor` (the CGEventTap) with claim handling, momentum suppression, click suppression, re-enable on timeout, and the leak counter.
-- `SystemGestureReader` and `ConflictAnalyzer`, with editor warnings.
-
-**AC**
-- **Volume Strip:** 2 fingers sliding in the right 20% changes the volume in steps, with the native HUD. The page under the cursor does **not** scroll (leak counter ≤ 1 per session). Two-finger scroll elsewhere still works normally.
-- **Left-edge 2-finger swipe up** launches the chosen app without scrolling the page.
-- Conflict warnings appear for the scenarios in [04 §9](04-gesture-engine.md#9-static-conflict-analysis-used-by-the-editor).
-- Tests cover every new recognizer.
-
-## M6 — Playground complete & Gesture Trainer
-**Tasks**
-- The full Playground ([08](08-playground.md)): all overlays, the not-candidates list, dry-run default while focused, device picker, and stats header.
-- Recording and replay with a scrubber. "Save as Test Fixture". Fixture replay tests in CI.
-- Gesture Trainer, with stats, suggestions and live threshold sliders.
-- New Rule sheet with **capture mode** ([07 §3.3](07-ui-ux.md#33-new-rule-sheet-quick-path)).
-
-**AC**
-- A recorded session replayed in the Playground produces the same log as live.
-- At least 10 real fixtures are committed (one per gesture family) and pass in CI.
-- In capture mode, a 2-finger slide on the right edge is suggested as "Slide vertical · Right Edge" in the top 1.
-- The Trainer shows the success rate and miss reasons. Applying a suggested threshold persists it.
-
-## M7 — Profiles, onboarding, settings & polish
-**Tasks**
-- The Profiles screen, `FrontmostAppObserver`, and app-scoped resolution with shadowing.
-- Onboarding flow ([07 §7](07-ui-ux.md#7-permissions-screen-and-onboarding)), and all Settings sections.
-- Launch at login, the global pause shortcut, the URL scheme, and single instance.
-- Full menus ([07 §9](07-ui-ux.md#9-menus)), the HUD continuous variant, the app icon, and the Gesture Cheat Sheet.
-- Accessibility pass, String Catalog, Reduce Motion and Reduce Transparency.
-- Diagnostics export.
-
-**AC**
-- A Safari-only profile's "3-finger swipe down → ⌘W" works only in Safari.
-- Fresh install: onboarding gets the user from zero to a working Middle Click in under 2 minutes.
-- Every menu item works and enables or disables correctly. VoiceOver can create a rule.
-
-## M8 — Release pipeline & 1.0
-**Tasks**
-- Sparkle integration, signing, notarization scripts, `release.yml`, the appcast on Pages, and the Homebrew tap and cask.
-- The docs site (user guide: getting started, gestures reference, actions reference, FAQ on conflicts and permissions).
-- Run the full manual QA matrix ([11 §5](11-testing-quality.md#5-manual-qa-matrix-release-checklist)).
-
-**AC**
-- Pushing tag `v1.0.0` produces a notarized and stapled DMG on GitHub Releases, an updated appcast, and an updated cask, with no manual steps.
-- `brew install --cask neriat/tap/magic-touch` installs and launches the app. A Sparkle update from `v0.9.x` to `v1.0.0` works.
+- Pushing tag `v1.0.0` produces a notarized and stapled DMG, an updated appcast and an updated cask. This requires the Apple Developer secrets. Without them, the workflow is complete, but it is validated only with a dry-run job that builds an unsigned DMG.
 - All performance budgets in [11 §6](11-testing-quality.md#6-performance-budgets-enforced-by-tests-where-possible) are met.
 
 ---
 
-## Post-1.0 backlog (not in scope)
+## Phase 2 — GUI (optional, after 1.0)
+Built only after v1.0 ships. Each item is its own milestone:
+- **G1** Rule list and rule editor (reads and writes `config.json` through `ConfigStore`) ([07 §3](07-ui-ux.md#3-main-window))
+- **G2** Zone drawing tool ([07 §4](07-ui-ux.md#4-zones-screen))
+- **G3** Full Playground: zone overlays, recognizer panel, event log, record and replay UI ([08](08-playground.md))
+- **G4** Gesture Trainer and capture mode ([08 §4](08-playground.md#4-gesture-trainer), [07 §3.3](07-ui-ux.md#33-new-rule-sheet-quick-path))
+- **G5** Onboarding wizard, full Settings screens, full menus, the Profiles screen, and the Gesture Cheat Sheet ([07](07-ui-ux.md))
+
+## Backlog (not scheduled)
 - Drawn-shape gestures (letters and circles) using a $1/$P recognizer
 - Magic Mouse support (MultitouchSupport exposes it too)
 - Per-display and per-Space profiles

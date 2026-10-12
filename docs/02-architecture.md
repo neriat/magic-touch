@@ -23,13 +23,15 @@
  │                                      │ AsyncStream<EngineOutput>            │
  │                     ┌────────────────┼──────────────────┐                   │
  │                     ▼                ▼                  ▼                   │
- │            ActionDispatcher   PlaygroundModel      HUDController             │
- │             (ActionKit)        (UI snapshots)      (NSPanel)                 │
- │                     │                                                       │
+ │            ActionDispatcher    ActivityLog         HUDController             │
+ │             (ActionKit)       (os.Logger + file,   (NSPanel, optional)       │
+ │                     │          recent triggers)                             │
  │                     ▼                                                       │
  │      CGEvent post / NSWorkspace / AX / Process / NSAppleScript              │
  └─────────────────────────────────────────────────────────────────────────────┘
 ```
+
+Everything inside the box except the menu bar and the HUD lives in **`MagicTouchRuntime`**, a UI-free library target. The app and the `mtctl` CLI both run the same runtime. The only difference is the frame source: the app always uses the real trackpad, while `mtctl` can also feed simulated or recorded frames.
 
 ## 2. Modules
 
@@ -45,50 +47,65 @@ All library code lives in one local Swift package, **`MagicTouchKit`**, with the
 | `ConfigStore` | Swift | `ConfigModel` | Loading, saving, migrations, file watching, import and export. | [06](06-data-model.md) |
 | `ActionKit` | Swift | `ConfigModel` | Executes actions through the `EventPoster`, `Workspace`, `ScriptRunner` and `WindowManager` protocols. | [05](05-actions.md) |
 | `SystemIntegration` | Swift | `TouchCore`, `ConfigModel` | Permissions, `EventSuppressor` (the CGEventTap), reading system trackpad preferences, `FrontmostAppObserver`, secure-input detection, the login item, and `DeviceEventMonitor` (IOKit hot-plug and sleep/wake notifications for `DeviceManager`). | [09](09-system-integration.md) |
-| `MagicTouchUI` | Swift | all above | Reusable SwiftUI views: `TrackpadCanvas`, `ZoneEditor`, `GesturePreview`, `ActionPicker` and the Playground panels. | [07](07-ui-ux.md), [08](08-playground.md) |
-| **App target `MagicTouch`** | App | `MagicTouchKit`, Sparkle, KeyboardShortcuts | `@main` app, `AppCoordinator` composition root, menu bar, windows, onboarding and HUD. | [07](07-ui-ux.md) |
-| `mtdump` | CLI tool (package executable) | `MTSBridge`, `TouchCore` | Prints raw frames and records `.mtrec` files from the terminal. A debugging aid for M1. | [03](03-touch-input.md) |
+| `MagicTouchRuntime` | Swift | `MTSBridge`, `TouchCore`, `GestureEngine`, `ConfigModel`, `ConfigStore`, `ActionKit`, `SystemIntegration` | **The working product without UI.** It composes config loading and watching, devices, engine, dispatcher, event suppressor, permissions, frontmost-app observer and the activity log. It accepts any `TouchSource`: live, simulated or replayed. | this doc, §3 |
+| `TouchScript` | Swift | `TouchCore` | The gesture-description DSL that generates synthetic frames ([11 §2](11-testing-quality.md#2-touchscript-dsl)). It is a library, not test-only, because `mtctl simulate` uses it. | [11](11-testing-quality.md), [13](13-cli-and-verification.md) |
+| `MagicTouchUI` | Swift | all above | SwiftUI views. In v1.0 it holds only the frozen M1 `TrackpadCanvas` live view. The editor, zone tool and Playground panels are **Phase 2**. | [07](07-ui-ux.md), [08](08-playground.md) |
+| **App target `MagicTouch`** | App | `MagicTouchKit`, Sparkle | `@main` app. `AppCoordinator` is a thin wrapper around `MagicTouchRuntime` that adds the menu bar, the HUD and the live view window. | [07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud) |
+| `mtctl` | CLI tool (package executable) | `MagicTouchRuntime`, `TouchScript` | Validate config, simulate gestures, replay recordings, run actions, listen live, diagnose, watch posted events, and dump raw frames. Replaces the M1 `mtdump` tool (`mtctl dump`). | [13](13-cli-and-verification.md) |
 
 **Dependency rules:**
 - No target below `MagicTouchUI` may import SwiftUI or AppKit. The exception is `SystemIntegration` and `ActionKit`, which may import AppKit and ApplicationServices.
 - `GestureEngine` must not import `MTSBridge`. It sees only `TouchFrame` values.
-- Third-party dependencies are allowed only in the app target. KeyboardShortcuts may also be used in `MagicTouchUI` if needed for the recorder.
+- Third-party dependencies are allowed only in the app target (Sparkle in v1.0; KeyboardShortcuts in Phase 2).
+- `MagicTouchRuntime` must not import SwiftUI. It may import AppKit only where an underlying API requires it (for example `NSWorkspace` notifications).
 - All side effects go through protocols, so tests can substitute fakes.
 
-## 3. Composition root
+## 3. Composition root: `MagicTouchRuntime`
 
-`AppCoordinator` is `@MainActor` and `@Observable`. It is created once in the `App` initializer and owns these components:
+`MagicTouchRuntime` is `@MainActor`. It is created once by the app, or once per `mtctl` command, and owns these components:
 
 ```swift
-@MainActor @Observable
-final class AppCoordinator {
-    let config: ConfigStore              // source of truth for rules/zones/settings
-    let devices: DeviceManager           // wraps MTSBridge
-    let engine: GestureEngine            // actor
-    let dispatcher: ActionDispatcher     // ActionKit facade
-    let suppressor: EventSuppressor      // CGEventTap
-    let permissions: PermissionCenter
-    let frontmost: FrontmostAppObserver
-    let playground: PlaygroundModel      // UI-facing live state
-    let hud: HUDController
-    let updater: SPUStandardUpdaterController // Sparkle
+@MainActor
+public final class MagicTouchRuntime {
+    public struct Options {
+        public var configURL: URL            // default: ~/Library/Application Support/MagicTouch/config.json
+        public var source: FrameSourceKind   // .live, .simulated(TouchScript), .replay(URL, speed)
+        public var execute: Bool             // false = dry run (actions logged, not run)
+        public var enableSuppression: Bool   // event tap; true for the app, opt-in for mtctl
+        public var logToFile: Bool           // true for the app, false for mtctl (prints to stdout instead)
+    }
 
-    var isEnabled: Bool                  // global on/off (persisted)
-    var pausedUntil: Date?
+    public let config: ConfigStore              // source of truth for rules/zones/settings
+    public let devices: DeviceManager?          // only for .live
+    public let engine: GestureEngine            // actor
+    public let dispatcher: ActionDispatcher     // ActionKit facade
+    public let suppressor: EventSuppressor?     // CGEventTap
+    public let permissions: PermissionCenter
+    public let frontmost: FrontmostAppObserver
+    public let activity: ActivityLog            // log file + os.Logger + recent triggers + issues
 
-    func start() async                   // wire streams, start devices, start tap
-    func stop()
+    public var isEnabled: Bool                  // global on/off (persisted for the app)
+    public var pausedUntil: Date?
+    public var outputs: AsyncStream<RuntimeEvent> { get }   // gesture fired, action result, issue — for menu bar, HUD and mtctl printing
+
+    public init(options: Options)
+    public func start() async throws
+    public func stop()
 }
 ```
 
 Startup sequence (`start()`):
-1. `config.load()`. Migrate the config if needed. If no file exists, create the default config and set `firstRun = true`.
-2. `permissions.refresh()`. If this is the first run or a required permission is missing, show onboarding.
-3. `devices.start()`, which loads MultitouchSupport, enumerates devices, registers callbacks and starts IOKit hot-plug notifications.
-4. `engine.start(frames: devices.frames, rules: config.ruleSetStream, context: frontmost.stream)`.
-5. Start a consumer task: `for await output in engine.outputs` → dispatcher, playground and HUD.
-6. Start `suppressor` if Accessibility is granted. It reads `engine.claimState`, which is atomic.
+1. `config.load()`. Migrate the config if needed. If no file exists, write the default Starter Pack config ([01 §4](01-product.md#4-starter-pack-default-config)) and log "Created default config at …".
+2. `permissions.refresh()`. Missing permissions become issues in `activity`, with a fix hint. They are never fatal.
+3. Start the frame source. For `.live`, `devices.start()` loads MultitouchSupport, enumerates devices, registers callbacks and starts hot-plug notifications.
+4. `engine.start(frames:)`, with the compiled rule set from the config and the context from `frontmost`. Config changes recompile and push a new rule set without a restart.
+5. Start a consumer task: `for await output in engine.outputs` → `dispatcher` (when `execute`) and `activity`.
+6. Start `suppressor` if enabled and Accessibility is granted. It reads `engine.claimState`, which is atomic.
 7. Register for sleep/wake notifications. See [09](09-system-integration.md#6-sleepwake-and-device-changes).
+
+**The app** creates `MagicTouchRuntime(options: .init(source: .live, execute: true, enableSuppression: true, logToFile: true))`. `AppCoordinator` adds only the menu bar ([07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud)), the HUD, Sparkle and the live view window, all driven by `runtime.outputs`.
+
+**`mtctl`** creates a runtime with the source and flags from its arguments. See [13](13-cli-and-verification.md).
 
 ## 4. Threading and concurrency model
 
@@ -107,7 +124,7 @@ Frame transport:
 - The MT callback appends a frame and then yields to an `AsyncStream.Continuation` created with the `.bufferingNewest(256)` policy.
 - If the engine falls behind, the oldest frames are dropped and a counter increments. The Playground shows this counter.
 
-UI snapshot transport:
+UI snapshot transport (used by the frozen live view in v1.0 and the Playground in Phase 2):
 - The engine emits `EngineOutput.snapshot(EngineSnapshot)` at most once per frame.
 - `PlaygroundModel` stores only the **latest** snapshot in a non-observed property.
 - `TimelineView(.animation)` with `Canvas` reads that property each display frame.
@@ -153,18 +170,27 @@ public struct GestureEvent: Sendable {
 ## 6. Error handling and logging
 
 - Use one `Logger` per target. The categories are `bridge`, `devices`, `engine`, `actions`, `config`, `tap`, `ui` and `permissions`.
-- Errors that the user can act on go into `AppCoordinator.issues`, an `[Issue]` list with a severity, message and fix action. The UI shows them in two places: as a banner in the main window and as a ⚠︎ badge on the menu bar icon.
+- **Activity log file.** `ActivityLog` also writes a human-readable line per event to `~/Library/Logs/MagicTouch/magictouch.log`. It rotates at 5 MB and keeps 3 files. One line per event, for example:
+  ```
+  2026-10-12 10:02:13.412  FIRED   "Middle Click" (3·tap, Whole Pad) → mouseClick(middle) ok 2.1ms
+  2026-10-12 10:02:15.020  MISSED  "Middle Click": moved 6.1% (max 3.0%)
+  2026-10-12 10:02:20.731  STEP    "Volume Strip" +1 → systemKey(volumeUp) ok
+  2026-10-12 10:03:01.002  ISSUE   Accessibility not granted — actions that post events are skipped. Fix: System Settings ▸ Privacy & Security ▸ Accessibility
+  2026-10-12 10:03:05.118  CONFIG  Reloaded config.json: 12 rules (1 invalid: "Launch Foo" — app com.foo.Bar not found)
+  ```
+  `MISSED` lines are written for rules that were candidates and failed. Use the debug log level to also log rules that were filtered out before becoming candidates.
+- Errors that the user can act on go into `activity.issues`, an `[Issue]` list with a severity, message and fix hint. In v1.0 they appear in the menu bar (a ⚠︎ badge and an Issues submenu), in the log file, and in `mtctl doctor`.
   - Examples: "Accessibility not granted", "Touch input unavailable on this macOS version", "Config file invalid — loaded backup".
-- Action failures (script exit code ≠ 0, app not found) are logged and appear in the Playground log. The HUD shows a red variant only if the user enabled "Show errors in HUD".
-- The app never crashes on bad config. Invalid rules are skipped and marked invalid in the UI.
+- Action failures (script exit code ≠ 0, app not found) are logged. The HUD shows a red variant only if the user enabled `hud.showErrors`.
+- The app never crashes on bad config. Invalid rules are skipped, logged, and reported by `mtctl validate`.
 
 ## 7. State ownership summary
 
 | State | Owner | Persistence |
 |---|---|---|
 | Rules, zones, profiles, settings | `ConfigStore` | `config.json` |
-| Enabled/paused | `AppCoordinator` | `UserDefaults` |
-| Window and sidebar selection, Playground toggles | Views via `@SceneStorage` / `@AppStorage` | `UserDefaults` |
+| Enabled/paused | `MagicTouchRuntime` | `UserDefaults` (app only) |
+| Phase 2 window and Playground UI state | Views via `@SceneStorage` / `@AppStorage` | `UserDefaults` |
 | Recordings | `RecordingStore` (in `TouchCore`) | `Recordings/*.mtrec` |
-| Recent triggers (last 50) | `AppCoordinator` | Memory only |
-| Logs | `os.Logger` | Unified log. Exported with diagnostics |
+| Recent triggers (last 50) | `ActivityLog` | Memory only |
+| Logs | `os.Logger` and `ActivityLog` | Unified log, plus `~/Library/Logs/MagicTouch/magictouch.log` |
