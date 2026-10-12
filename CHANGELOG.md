@@ -8,6 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **M3 — It works end to end.** Real gestures run real actions, driven by `config.json`.
+  `ConfigStore` loads the hand-editable format (optional IDs, zones and profiles by name,
+  presets, `"keys": "cmd+shift+t"`, short forms), validates it with rule paths, keeps the last
+  valid config on a bad edit, reloads live within ~200 ms (including rename-and-replace saves),
+  keeps backups and has a migration scaffold; the Starter Pack is written on first launch, and
+  `Schema/magictouch-config.schema.json` plus `config.example.jsonc` document the format.
+  `ActionKit` runs every action of docs/05 (mouse, keys, media keys, system commands through
+  the Dock bridge with fallbacks, open app/URL/file, Shortcuts, AppleScript, shell, windows,
+  sequences, none) with permission, Secure Input and cooldown checks. `MagicTouchRuntime`
+  composes config, touch input, engine, actions, permissions, the activity log
+  (`~/Library/Logs/MagicTouch/magictouch.log`) and `status.json`. The app is a thin wrapper with
+  the v1.0 menu bar, icon states, HUD, haptics and the first-launch flow. `mtctl` replaces
+  `mtdump`: `validate`, `init`, `run-action`, `simulate`, `replay`, `listen`, `doctor`
+  (`--fix`), `watch-events` (`--swallow`), `dump` and e2e probes. `make dev-cert` creates a
+  stable local signing identity, `make grant` walks through the Accessibility grant, and
+  `make e2e` runs `scripts/e2e.sh`.
+- Demo: `make dev-cert && make grant`, then tap with three fingers (middle click) and watch
+  `tail -f ~/Library/Logs/MagicTouch/magictouch.log`. From the terminal:
+  `mtctl simulate "3-finger tap" --config scripts/e2e-config.json`.
 - **M2 — Gesture engine: core.** `ConfigModel` defines every config type (zones and presets,
   profiles, rules, triggers, all gestures and actions, settings, thresholds with per-rule
   overrides) with discriminated-union JSON that keeps unknown types intact. `GestureEngine` is

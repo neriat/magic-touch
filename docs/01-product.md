@@ -105,6 +105,8 @@ On first launch, if `config.json` does not exist, the app writes this rule set a
 | 9 | Close Tab | 3 fingers, Top Edge, swipe down | Shortcut: ⌘W | ❌ |
 | 10 | Back / Forward | 3 fingers, Whole Pad, tip-tap left/right | Mouse button 4 / 5 | ❌ |
 
+Rule 10 is written as two rules, "Back" (tip-tap left → `mouseClick(back)`, button number 3) and "Forward" (tip-tap right → `mouseClick(forward)`, button number 4), because a rule has one trigger.
+
 Rules 5–8 reproduce the built-in behavior, so users can turn off the macOS versions and customize Magic Touch's versions instead, for example by limiting them to a zone. The JSON for these rules is in [06 §6](06-data-model.md#6-example-config).
 
 Rules whose gesture type is not implemented yet in the current milestone (for example slide before M4) are still written to the config. The engine skips them and logs "gesture type not available yet".

@@ -16,7 +16,7 @@ Repo layout, XcodeGen project, `MagicTouchKit` package with empty targets, Makef
 ## M1 — Touch input ✅ (merged)
 MultitouchSupport bridge, `TouchCore` types, `DeviceManager` (hot-plug, sleep/wake), the `.mtrec` format, `mtdump`, and a basic live finger view. The live view is **frozen**: it is kept, but it gets no new features in v1.0.
 
-## M2 — Gesture engine core (in progress)
+## M2 — Gesture engine core ✅ (merged)
 **Tasks**
 - `ConfigModel` types ([06 §2](06-data-model.md#2-swift-model-configmodel)).
 - `GestureEngine`: sessions, settling, palm rejection, candidate filter, the **tap, double-tap, long-press, swipe (4- and 8-way) and edge-swipe** recognizers, the arbiter, claims and dry run ([04](04-gesture-engine.md)).
@@ -28,7 +28,7 @@ MultitouchSupport bridge, `TouchCore` types, `DeviceManager` (hot-plug, sleep/wa
 - Engine `process` p99 < 200 µs with 50 rules (benchmark test).
 - Hands-on: `log stream --level info --predicate 'subsystem == "com.magictouch.app" AND category == "engine"'` shows "recognized" for a 3-finger tap, and a failure reason when the fingers move during the tap.
 
-## M3 — It works end to end ⭐
+## M3 — It works end to end ⭐ (in review)
 The milestone where Magic Touch becomes useful: real gestures run real actions, driven by `config.json`.
 
 **Tasks**
@@ -46,7 +46,7 @@ The milestone where Magic Touch becomes useful: real gestures run real actions, 
 - **`PermissionCenter`:** the Accessibility check and prompt on first launch, and issues for missing permissions ([09 §1](09-system-integration.md#1-permissions)).
 - **The v1.0 menu bar** ([07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud)), the HUD toast and haptics.
 - **`mtctl`** with `validate`, `init`, `run-action`, `simulate`, `replay`, `listen`, `doctor`, `watch-events` and `dump`. The `TouchScript` DSL moves to its own library target.
-- **`make dev-cert`**: a stable local signing identity, so the app's Accessibility grant survives rebuilds ([09 §1.2](09-system-integration.md#12-stable-signing-for-development-important)).
+- **`make dev-cert`**: a stable local signing identity, so the app's Accessibility grant survives rebuilds ([09 §1.2](09-system-integration.md#12-stable-signing-for-development-important)). **`make grant`** / `mtctl doctor --fix` walks the user through the grant.
 - **`scripts/e2e.sh`** with the M3 cases ([13 §6](13-cli-and-verification.md#6-end-to-end-script-scriptse2esh)), and `scripts/e2e-config.json`.
 
 **AC (agent-verified)**
@@ -60,6 +60,7 @@ The milestone where Magic Touch becomes useful: real gestures run real actions, 
 - `mtctl doctor` reports permissions, devices and the config correctly, including a missing Accessibility grant.
 
 **Hands-on (human)**
+- First: `make dev-cert`, then `make grant` (grant Accessibility to Magic Touch once).
 - With the app running and Accessibility granted:
   - a 3-finger tap on a Safari link opens it in a new tab
   - a 4-finger swipe up opens Mission Control (if the built-in gesture is off)

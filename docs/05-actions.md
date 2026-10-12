@@ -200,3 +200,14 @@ public protocol SystemCommandService { func perform(_ cmd: SystemCommand) async 
 ```
 
 `SyntheticEvent` is an enum with a `CGEvent` conversion in the live implementation. Tests assert on `[SyntheticEvent]` with a `RecordingEventPoster`.
+
+## 6. Implementation notes (M3)
+
+- **Results.** `ActionDispatcher.run(rule:context:)` and `run(_:context:)` return an `ActionReport`: the `ActionResult` plus `details` (how it was done, such as `posted otherMouseDown button=2 click=1` or `Dock notification com.apple.expose.awake`), script `output` (4 KB max) and the duration. The dispatcher takes an `ActionContext` (rule name, fingers, gesture, step) instead of a `GestureEvent`, so ActionKit does not depend on the engine. `SkipReason` adds `.cooldown`.
+- **Protocols.** `WorkspaceService`, `WindowManager` and `SystemCommandService` are `@MainActor` and return a detail string; `PermissionReading` also reports Secure Input. Live implementations: `CGEventPoster`, `LiveWorkspace`, `LiveScriptRunner`, `AXWindowManager`, `LiveSystemCommands`, `LivePermissions`. `RecordingEventPoster` records `SyntheticEvent`s for tests.
+- **Posting.** Arrow, navigation and function keys get `.maskSecondaryFn` (arrows also `.maskNumericPad`), like a real keyboard; the "Move left/right a space" hotkeys are registered with those flags. A process that exits right after posting loses system-defined (media key) events, so `mtctl` waits until 500 ms after the last post before exiting (`CGEventPoster.waitForDelivery`).
+- **Adjust and stepped** already map a step to its action (§2.4; scrolling posts `scrollWheel` events of ±3 lines). A discrete trigger runs one +1 step. Continuous steps from the engine arrive with the M4 recognizers.
+- **System commands.** Key-based commands (`SystemCommand.postsEvents`) need Accessibility and are skipped under Secure Input; Dock-notification commands are not. `notificationCenter` posts fn+N (the AX click on the clock is not implemented). `dictation` posts the dictation key (key code 176), best effort. `siri` opens `Siri.app`. `nextSpace`/`previousSpace`/`switchToSpace` append a warning to the result when the matching symbolic hotkey is off.
+- **AppleScript** runs on its serial queue in the app. Command-line tools pass `appleScriptOnMainThread: true`: without an AppKit run loop, an Apple Event a script sends to its own process (`do shell script`) gets its reply only on the main thread, otherwise it waits about 30 s. Error -1743 adds the Automation hint.
+- **Shell** runs `shell -lc command` with stdin from `/dev/null`, stdout and stderr combined, SIGTERM at the timeout and SIGKILL a second later.
+- **Window management** keeps the last frame of up to 50 windows for `restore`; `close` presses the close button; `fullscreenToggle` flips `AXFullScreen`; `nextDisplay` keeps the relative position.
