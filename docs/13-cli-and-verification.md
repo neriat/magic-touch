@@ -119,6 +119,9 @@ Small effect probes for `scripts/e2e.sh` that need no Automation permission (the
 ### `mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10]`
 The M1 `mtdump` tool, moved here unchanged ([03 §6](03-touch-input.md#6-mtctl-dump-formerly-mtdump)). `--record` writes a `.mtrec` file (§10).
 
+### `mtctl bench [--rules 50] [--frames 20000] [--json]` (M6)
+Times the hot paths against the budgets of [11 §6](11-testing-quality.md#6-performance-budgets-enforced-by-tests-where-possible) and prints p50, p99 and max per path; exit 1 if a p99 is over budget. `engine`: `GestureEngine.measureProcessing(_:)` times each `process(frame)` on the engine's own queue (no actor hop), with the Starter Pack plus generated rules up to `--rules` (every gesture family, 1–5 fingers, a third in zones) over a round robin of simulated gestures. `mtCallback`: `MTTouchConverter.convert` under a lock plus `FrameHub.receive` with one subscriber, 3 contacts per frame. `eventTap`: `EventSuppressor`'s callback body (`runCallbackBody`, package access) on scroll, momentum and click events with the claim toggling every 64 events. Build mtctl with `-c release` (`make bench`) for numbers that match the app; a Debug build prints a note.
+
 ## 3. Effect probes
 
 Acceptance criteria use these probes to show that an action had a real effect. Each one is a single command, so agents can run it.
@@ -152,7 +155,7 @@ Acceptance criteria use these probes to show that an action had a real effect. E
 
 ## 5. App status file
 
-The running app writes `~/Library/Application Support/MagicTouch/status.json` at most once per second, and only when something changed. It holds the enabled/paused state, permissions, devices, issues, the event tap state, suppression counters and the last 20 triggers. `mtctl doctor` reads it. `mtctl` never sends commands to the app; it only reads this file. Users can toggle or pause the app through the URL scheme ([09 §9](09-system-integration.md#9-single-instance-and-url-scheme)).
+The running app writes `~/Library/Application Support/MagicTouch/status.json` at most once per second, and only when something changed. It holds the enabled/paused state, permissions, devices, issues, the event tap state, suppression counters and the last 20 triggers. `mtctl doctor` reads it. From M6, `process.debugBuild` says whether the app is a Debug build (only Debug builds honor the `magictouch://debug/…` routes, so `simulate --via-app` fails fast against a Release app and `scripts/e2e.sh` reports its three `--via-app` cases as `SKIP`). `mtctl` never sends commands to the app; it only reads this file. Users can toggle or pause the app through the URL scheme ([09 §9](09-system-integration.md#9-single-instance-and-url-scheme)).
 
 ## 6. End-to-end script (`scripts/e2e.sh`)
 
