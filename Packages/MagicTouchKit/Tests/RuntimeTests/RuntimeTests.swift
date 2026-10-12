@@ -98,7 +98,8 @@ private let e2eRules = """
       {"name": "Mission Control", "trigger": {"fingers": 4, "gesture": {"type": "swipe", "direction": "up"}},
        "action": {"type": "system", "command": "missionControl"}},
       {"name": "Launch Terminal", "trigger": {"fingers": 2, "zone": "Left Edge",
-       "gesture": {"type": "swipe", "direction": "up"}}, "action": {"type": "openApp", "bundleID": "com.apple.Terminal"}},
+       "gesture": {"type": "swipe", "direction": "up"}},
+       "action": {"type": "openApp", "bundleID": "com.apple.Terminal"}},
       {"name": "Marker", "trigger": {"fingers": 1, "zone": "Top-Left Corner", "gesture": {"type": "longPress"}},
        "action": {"type": "shell", "command": "true"}}
     ]}
@@ -117,7 +118,10 @@ private func frames(_ phrase: String, at start: (Double, Double) = (0.5, 0.5)) t
     await runtime.start()
     runtime.onEvent = { if case .triggered(let record) = $0 { records.append(record) } }
     await runtime.play(try frames("3-finger tap"))
-    #expect(fixture.poster.events.map(\.description) == ["otherMouseDown button=2 click=1", "otherMouseUp button=2 click=1"])
+    #expect(
+        fixture.poster.events.map(\.description) == [
+            "otherMouseDown button=2 click=1", "otherMouseUp button=2 click=1",
+        ])
     #expect(records.map(\.ruleName) == ["Middle Click"])
     #expect(records.first?.ok == true && records.first?.dryRun == false)
     #expect(fixture.log.contains("FIRED   \"Middle Click\" (3·tap, Whole Pad) → mouseClick(middle) ok"))

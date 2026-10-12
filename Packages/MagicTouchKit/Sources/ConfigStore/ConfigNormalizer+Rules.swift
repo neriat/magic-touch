@@ -137,7 +137,7 @@ extension ConfigNormalizer {
                 let zone = zoneList.first { $0.builtInPreset == preset } ?? addPresetZone(preset)
                 trigger["zoneID"] = .string(zone.id.uuidString)
             } else {
-                let names = zoneList.map { "\"\($0.name)\"" } + ["a preset such as \"Right Edge\""]
+                let names = zoneList.map { "\"\($0.name)\"" } + ["a preset such as \"Bottom Edge\" or \"topLeft\""]
                 issues.append(
                     .error(
                         path, rule: rule, field: "trigger.zone",
