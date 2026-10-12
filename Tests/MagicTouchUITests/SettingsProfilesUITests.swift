@@ -41,7 +41,8 @@ final class SettingsProfilesUITests: XCTestCase {
         keepScreenshot("G5 2 threshold saved", app)
 
         try click("settingsPane-feedback", in: app)
-        let haptics = app.checkBoxes["haptics"].firstMatch
+        // A Toggle in a grouped Form is a switch on macOS 26.
+        let haptics = app.descendants(matching: .any).matching(identifier: "haptics").firstMatch
         XCTAssertTrue(haptics.waitForExistence(timeout: 5), "The Feedback pane should show Haptic feedback")
         haptics.click()
         XCTAssertTrue(waitFor { self.settings()?["haptics"] as? Bool == false }, "Haptics should be saved off")
