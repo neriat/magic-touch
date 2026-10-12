@@ -134,7 +134,7 @@ private struct RuleIssuesSection: View {
             Section("Notes") {
                 ForEach(issues, id: \.self) { issue in
                     Label {
-                        Text("\(issue.field.map { "\($0): " } ?? "")\(issue.message)")
+                        Text(verbatim: (issue.field.map { "\($0): " } ?? "") + issue.message)
                     } icon: {
                         Image(systemName: issue.severity == .error ? "xmark.octagon.fill" : "info.circle")
                             .foregroundStyle(issue.severity == .error ? .red : .secondary)
