@@ -17,7 +17,7 @@ public enum AppDiagnostics {
     @MainActor
     public static func export(
         to destination: URL, configURL: URL, status: RuntimeStatus?, includeScripts: Bool = false
-    ) throws -> URL {
+    ) async throws -> URL {
         var checks: [DoctorCheck] = []
         checks += DoctorChecks.system()
         checks += DoctorChecks.app(status)
@@ -27,6 +27,12 @@ public enum AppDiagnostics {
         checks += DoctorChecks.profilesAndSystem(status, configURL: configURL)
         let request = DiagnosticsExport.Request(
             path: destination.path, configURL: configURL, includeScripts: includeScripts)
+        let found = checks
+        return try await Task.detached { try write(request, checks: found) }.value
+    }
+
+    /// Collects the files and zips them (off the main thread: the unified log takes a while).
+    nonisolated private static func write(_ request: DiagnosticsExport.Request, checks: [DoctorCheck]) throws -> URL {
         let zipURL = DiagnosticsExport.destinationURL(for: request.path)
         let fileManager = FileManager.default
         let folder = fileManager.temporaryDirectory.appending(path: "magictouch-export-\(UUID().uuidString)")
