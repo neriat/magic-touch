@@ -1,3 +1,4 @@
+import MagicTouchUI
 import SwiftUI
 
 /// The main window: a sidebar of sections and a detail column (docs/07 §3).
@@ -6,6 +7,7 @@ import SwiftUI
 /// Dock icon and a main menu. When the window closes the app goes back to `.accessory`
 /// (docs/07 §1).
 struct MainView: View {
+    @Environment(AppCoordinator.self) private var coordinator
     @State private var selection: SidebarSection? = .rules
 
     var body: some View {
@@ -22,9 +24,12 @@ struct MainView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
-            if let selection {
-                PlaceholderDetailView(section: selection)
-            } else {
+            switch selection {
+            case .playground:
+                PlaygroundView(source: coordinator.touchSource)
+            case let section?:
+                PlaceholderDetailView(section: section)
+            case nil:
                 ContentUnavailableView("Select a Section", systemImage: "sidebar.left")
             }
         }
@@ -56,4 +61,5 @@ struct PlaceholderDetailView: View {
 
 #Preview {
     MainView()
+        .environment(AppCoordinator(arguments: ["--uitest"]))
 }
