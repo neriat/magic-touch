@@ -42,10 +42,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   edits are saved in place like rule edits: renaming a zone updates the rules that name it,
   invalid zones (under 5% × 5%, off the pad, duplicate or preset names) are refused, and undo
   works.
+- **G5 — Onboarding, Settings, Profiles, menus and the Gesture Cheat Sheet (Phase 2 complete).**
+  - **Welcome window** on first launch (and Help ▸ Show Onboarding): Accessibility (it notices the
+    grant by itself), optional Input Monitoring, the built-in trackpad gestures that collide with
+    the Starter Pack, a Starter Pack checklist with those rules unchecked, and "Try a 3-finger tap".
+  - **Profiles** (⌘3): turn profiles on and off, see which apply to the app in front ("Active
+    now"), edit the name and the scope (Global with exceptions, Only in these apps, No gestures in
+    these apps) and its apps (from running and installed apps, or by bundle ID), and delete a
+    profile while choosing where its rules go. Renaming updates the rules that name it.
+  - **Settings** (⌘4, ⌘,): Launch at Login, menu bar and Dock icons, a global on/off shortcut,
+    update checks; the HUD, haptics and sound; every gesture threshold as a slider with a typed
+    value and help, palm rejection, ignore-after-typing and Reset All to Defaults; trackpads (turn
+    one off for Magic Touch); the built-in gestures with conflicts marked; log level, config
+    folder, Export Diagnostics… and Reset Magic Touch… (with a backup).
+  - **Permissions** (⌘5): Accessibility, Input Monitoring and Automation with their state, why
+    they are needed, Open System Settings and Re-check.
+  - **Import and export** `.magictouch` files (File menu, drag and drop, or open in Finder): the
+    import shows every script it would run before it can be confirmed, merges matching zones and
+    profiles, and renames what clashes.
+  - **Menus:** File (New Rule/Zone/Profile, Import/Export), View (⌘1–⌘5), Gestures (Enable ⌘E, Dry
+    Run ⇧⌘D, Test Selected Rule ⌘T, Enable/Disable ⌥⌘E, Go Live, Add Starter Pack), Help (docs,
+    Gesture Cheat Sheet, Release Notes, Report an Issue…, Open Logs, Show Onboarding). The status
+    menu adds Profiles ▸, Settings… and a Permissions shortcut.
+  - **Gesture Cheat Sheet:** every enabled rule by profile with a mini trackpad, the gesture, its
+    chip and the action; copy as text or print.
+- `settings.disabledDeviceIDs` and `settings.logLevel` now take effect (a turned-off trackpad is
+  ignored without being stopped; the level filters `magictouch.log`).
 
 ### Changed
 - The app may now rewrite `config.json` when you save an edit in the rule editor; before G1 it
   never rewrote a file you edited (docs/06 §1).
+- First launch opens the welcome window instead of the system Accessibility prompt and the "Magic
+  Touch is running" notification. **⌘,** now opens Settings; Edit Rules… stays in the menu bar menu.
 
 ## [1.0.1] - 2026-10-12
 

@@ -9,9 +9,9 @@ import Foundation
 /// were. Changed elements keep their key order; new ones are written in the hand-editable form.
 public struct ConfigDocument: Sendable {
     /// The file contents.
-    public private(set) var data: Data
-    private var bytes: [UInt8]
-    private var root: SourceJSON
+    public internal(set) var data: Data
+    var bytes: [UInt8]
+    var root: SourceJSON
 
     /// Why the document cannot be edited.
     public struct EditError: Error, Sendable, CustomStringConvertible, Equatable {
@@ -41,6 +41,9 @@ public struct ConfigDocument: Sendable {
 
     /// The raw zone objects (or preset names), in file order.
     public var zones: [JSONValue] { (root["zones"]?.elements ?? []).map(\.value) }
+
+    /// The raw profile objects, in file order.
+    public var profiles: [JSONValue] { (root["profiles"]?.elements ?? []).map(\.value) }
 
     /// The number of rules in the file.
     public var ruleCount: Int { root["rules"]?.elements?.count ?? 0 }
@@ -101,6 +104,25 @@ public struct ConfigDocument: Sendable {
         let count = root["zones"]?.elements?.count ?? 0
         let layout = (0..<count).filter { !indices.contains($0) }.map { Layout.original($0) }
         try rebuild("zones", layout)
+    }
+
+    // MARK: Profiles
+
+    /// Replaces profile `index` with `value`.
+    public mutating func replaceProfile(at index: Int, with value: JSONValue) throws(EditError) {
+        try replace(in: "profiles", at: index, with: value)
+    }
+
+    /// Appends a profile.
+    public mutating func appendProfile(_ value: JSONValue) throws(EditError) {
+        try insert([value], in: "profiles", at: nil)
+    }
+
+    /// Removes the profiles at `indices`.
+    public mutating func removeProfiles(at indices: IndexSet) throws(EditError) {
+        let count = root["profiles"]?.elements?.count ?? 0
+        let layout = (0..<count).filter { !indices.contains($0) }.map { Layout.original($0) }
+        try rebuild("profiles", layout)
     }
 
     // MARK: Generic array edits
@@ -185,14 +207,14 @@ public struct ConfigDocument: Sendable {
     // MARK: Text helpers
 
     /// The column of byte `offset` (bytes since the previous newline).
-    private func column(of offset: Int) -> Int {
+    func column(of offset: Int) -> Int {
         var start = offset
         while start > 0, bytes[start - 1] != 0x0A { start -= 1 }
         return offset - start
     }
 
     /// The leading whitespace of the line containing `offset`.
-    private func indentation(ofLineAt offset: Int) -> Int {
+    func indentation(ofLineAt offset: Int) -> Int {
         var start = offset
         while start > 0, bytes[start - 1] != 0x0A { start -= 1 }
         var end = start
@@ -200,11 +222,11 @@ public struct ConfigDocument: Sendable {
         return end - start
     }
 
-    private mutating func splice(_ range: Range<Int>, with text: String) {
+    mutating func splice(_ range: Range<Int>, with text: String) {
         bytes.replaceSubrange(range, with: Array(text.utf8))
     }
 
-    private mutating func reparse() throws(EditError) {
+    mutating func reparse() throws(EditError) {
         do {
             root = try SourceJSONParser.parse(bytes)
         } catch {

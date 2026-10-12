@@ -1,7 +1,9 @@
 import MagicTouchRuntime
+import RuleEditing
 import SwiftUI
 
-/// The v1.0 menu (docs/07 §0.2).
+/// The status menu: the v1.0 menu (docs/07 §0.2) plus, since G5, Profiles, Settings and the
+/// Permissions screen (docs/07 §9.1).
 struct MenuBarMenu: View {
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(\.openWindow) private var openWindow
@@ -31,6 +33,17 @@ struct MenuBarMenu: View {
 
         Divider()
 
+        Menu("Profiles") {
+            ForEach(coordinator.editor.profiles) { profile in
+                Toggle(
+                    profile.name,
+                    isOn: Binding(
+                        get: { profile.enabled },
+                        set: { coordinator.editor.model.updateProfile(profile.id, ProfileChange(enabled: $0)) }))
+            }
+            Divider()
+            Button("Edit Profiles…") { coordinator.openProfiles() }
+        }
         Menu("Recent") {
             if runtime.recentTriggers.isEmpty {
                 Text("No gestures yet")
@@ -48,14 +61,27 @@ struct MenuBarMenu: View {
                 }
             }
         }
+        if !runtime.permissions.isAccessibilityGranted {
+            Button("Accessibility Permission Missing…") { coordinator.openSettings(.permissions) }
+        }
 
         Divider()
 
         Button("Edit Rules…") {
+            coordinator.editor.sidebar = .allRules
+            openWindow(id: "main")
+            NSApp.activate()
+        }
+        Button("Settings…") {
+            coordinator.editor.showSettings()
             openWindow(id: "main")
             NSApp.activate()
         }
         .keyboardShortcut(",")
+        Button("Gesture Cheat Sheet") {
+            openWindow(id: "cheatsheet")
+            NSApp.activate()
+        }
         Button("Open Config") { coordinator.openConfig() }
             .keyboardShortcut("o")
         Button("Reveal Config in Finder") { coordinator.revealConfig() }

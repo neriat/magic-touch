@@ -11,7 +11,7 @@
 | UI prefs / enabled flag | `UserDefaults` (`com.magictouch.app`) |
 | Import/export file | `*.magictouch`, the same JSON as config with `"kind": "ruleExport"`. UTType `com.magictouch.rules`, conforming to `public.json` |
 
-**Writes** are atomic: write to a temp file, then `replaceItemAt`. The app writes the config when creating the default file, when migrating, and — since Phase 2 G1 — when the user saves an edit in the rule editor window ([§1.2](#12-editing-in-the-app-phase-2-g1)). Each GUI save is an explicit user action, is backed up first, and changes only the rules it touches. Nothing else ever rewrites a file the user edited.
+**Writes** are atomic: write to a temp file, then `replaceItemAt`. The app writes the config when creating the default file, when migrating, and — since Phase 2 G1 — when the user saves an edit in the editor window ([§1.2](#12-editing-in-the-app-phase-2-g1)): rules, zones (G2), profiles, settings, imports and Reset Magic Touch (G5). Each GUI save is an explicit user action, is backed up first, and changes only what it touches. Nothing else ever rewrites a file the user edited.
 
 **File watching:** `DispatchSource.makeFileSystemObjectSource` watches `config.json`. It handles editors that save through rename-and-replace by re-arming the watch on `.delete`/`.rename`. External edits are reloaded within 1 s, validated, logged (`CONFIG Reloaded …`) and published to the engine. If the new file is invalid, the last valid rule set stays active, and an issue is raised.
 
@@ -68,6 +68,12 @@ The rule editor window ([07 §3](07-ui-ux.md#3-main-window)) and hand-editing co
   - **Renaming** a zone rewrites the rules that use it, valid or not: `"zone"` names that match the old name, and `"zoneID"`s when the zone has no explicit `"id"` (its name-derived ID changes). Rules that name a preset by key keep working unchanged.
   - **Deleting** a zone that rules use needs a choice: the rules move to the whole pad (`"zone"` removed, or `"zoneID": null`) or to another zone (by ID if the rule used IDs and the zone is declared, else by name). Without a choice the delete is refused, so no rule is left pointing at a missing zone.
   - **Refused zone edits:** a rectangle outside 0…1 or under 5% × 5%; a name that is empty, "Whole Pad", another zone's name, or a preset's name or key for a zone that is not that preset (it would shadow the preset). An edit after which the loader would drop a zone is refused like a rule error.
+- **Profiles (G5).** The Profiles screen edits the `"profiles"` array the same way (`ProfileEdits`). A new profile is appended (`name`, `scope`, plus an `"id"` only when most declared profiles have one); a changed profile rewrites only its own element and keeps its keys (`"enabled"` is written only when it is false or was already there; a global scope without exceptions is `{"type": "global"}` unless the file wrote `"exclude"`).
+  - **Renaming** rewrites every rule (valid or not) that names the profile (`"profile"`, case-insensitive) and, when the profile has no explicit `"id"`, every `"profileID"` that used its name-derived ID.
+  - **Deleting** needs a choice when the profile has rules: move them to another profile (by name, or by ID when the rule used `"profileID"`; moving to Default removes `"profile"`), or delete them with it.
+  - **Default** always exists: it can't be renamed or deleted, and the first change to it (a switch, a scope) declares it in `"profiles"`.
+  - Refused: an empty name or another profile's name, and any edit after which the loader would drop a profile.
+- **Settings (G5).** The Settings screen edits members of the `"settings"` object in place (`ConfigDocument.setValue/removeValue`, `SettingsEdits`): only the members whose value changes are written; a setting the file doesn't mention is added next to the others (a missing `"settings"` object goes after `"schemaVersion"`), one-per-line objects stay one-per-line, and a member set back to a value is rewritten, not removed. **Reset All to Defaults** on the Gestures pane removes `thresholds`, `palmRejection` and `ignoreAfterTypingMs`; an object left empty is removed too. Non-finite or negative thresholds and an ignore-after-typing window over 10 s are refused, as is any edit after which the loader would replace the settings with the defaults.
 
 As built, each control saves as soon as it changes; text fields save when submitted or when they lose focus, and script editors also save 1.5 s after typing stops (instead of the 300 ms debounce of earlier drafts of this spec).
 
@@ -179,6 +185,8 @@ public struct Settings: Codable, Sendable, Hashable {
 }
 ```
 
+**As built (G5).** `disabledDeviceIDs` is applied: on each load the runtime hands it to the `DeviceManager`, which unregisters the frame callback of those trackpads (it never stops them, [03 §5.1](03-touch-input.md#51-never-stop-a-shared-device-101)) and registers it again when they are turned back on. `logLevel` filters what goes into `magictouch.log` (the unified log always gets every line): `debug` and `info` keep everything, `notice` leaves out `MISSED` and `STEP` lines, `error` keeps only `START`, `CONFIG` and `ISSUE` lines. `pauseShortcutName` is not used: the global on/off shortcut is stored by KeyboardShortcuts in `UserDefaults` (Settings ▸ General).
+
 ## 3. Validation
 
 `ConfigValidator.validate(config) -> [ValidationIssue]`. Rules with errors are **kept in the file**, but the engine skips them and the UI shows them with a red badge. The checks are:
@@ -210,6 +218,16 @@ public struct Settings: Codable, Sendable, Hashable {
   3. Merge zones with the same name and rect.
   4. Ask "Add to existing" or "Replace all".
 - Drag-and-drop of a `.magictouch` file onto the Rules list triggers import.
+
+**As built (G5)** — `RuleTransfer` and `ImportMerge` in `RuleEditing`, with File ▸ Import Rules… (⌘O), Export Rules… (⇧⌘E) and Export Selected Rules…:
+- **Export** writes `{"kind": "ruleExport", "schemaVersion": 1, "zones": […], "profiles": […], "rules": […]}`: the chosen rules (or all that load) as they are in the file, with explicit rule `"id"`s kept, and with zone and profile references rewritten to names; plus the zones they use and the profiles other than Default, each with its `"id"`. The file is valid config JSON (the loader warns about `"kind"` only).
+- **Import** accepts a `.magictouch` file or a whole `config.json` (any other `"kind"` is refused) and loads it with the normal loader; rules that don't load are listed and left out.
+  1. **Security review.** Every AppleScript `source` and shell `command`, at any depth (sequences, stepped actions), is listed in the import sheet; Import stays disabled until "I've read these scripts and trust them" is checked.
+  2. **Zones** the imported rules use are merged with a zone of the same name and rectangle (or the same preset with the same rectangle). A zone whose name is taken by a different rectangle is added as "Name 2" (a preset copy loses `builtInPreset`), and the imported rules point at it.
+  3. **Profiles** are merged by name; new ones are appended.
+  4. **IDs** that clash with the file's (rule, zone or profile) get new UUIDs; files without IDs get name-derived ones. Rule names that are taken get " 2", " 3", …
+  5. **Add to existing** appends the rules; **Replace all** deletes every rule first (zones and profiles stay). Either way it is one edit: backed up, validated, undoable. The imported rules are selected.
+- Opening a `.magictouch` file in Finder (the app declares the `com.magictouch.rules` type, conforming to `public.json`) opens the same sheet. `magictouch://import?url=…` is not built.
 
 ## 6. Example config
 

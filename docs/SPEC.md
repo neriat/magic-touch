@@ -66,7 +66,7 @@ macOS ships with a fixed set of trackpad gestures, such as four fingers up for M
 | Window management | Accessibility API (`AXUIElement`) |
 | Login item | `SMAppService.mainApp` |
 | Updates | **Sparkle 2** with EdDSA-signed appcast on GitHub Pages |
-| Shortcut recorder | `sindresorhus/KeyboardShortcuts`, linked since M0 and reserved for the global pause shortcut (G3). The G1 rule editor records action shortcuts with its own `NSEvent` monitor, because they are stored in `config.json` as `keys`, not in `UserDefaults` |
+| Shortcut recorder | `sindresorhus/KeyboardShortcuts`, linked since M0 and used since G5 for the global on/off shortcut (Settings ▸ General). The G1 rule editor records action shortcuts with its own `NSEvent` monitor, because they are stored in `config.json` as `keys`, not in `UserDefaults` |
 | Project generation | **XcodeGen** (`project.yml`). The Xcode project is generated and not committed |
 | Modules | One local SPM package, `MagicTouchKit`, with several library targets, including `MagicTouchRuntime`, the UI-free composition shared by the app and `mtctl`. See [02](02-architecture.md) |
 | Logging | `os.Logger`, subsystem `com.magictouch.app`, plus a rotating plain-text log at `~/Library/Logs/MagicTouch/magictouch.log` |
