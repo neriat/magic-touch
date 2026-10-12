@@ -102,7 +102,7 @@ mtctl doctor --export path.zip [--include-scripts] [--log-hours 2]</code></pre>
 <p>Prints the mouse and keyboard events Magic Touch posts (they carry a marker), one per line, such as <code>otherMouseDown button=2 click=1 [MTCH]</code>. <code>--all</code> prints every mouse, keyboard, scroll and system event. <code>--swallow</code> drops the marked events after printing them, so test clicks and keys never reach an app. Needs Accessibility for the terminal.</p>
 <h2 id="dump">dump</h2>
 <pre><code>mtctl dump [--list] [--device N] [--json] [--record out.mtrec] [--duration 10]</code></pre>
-<p>Streams raw touch frames from the trackpad. <code>--list</code> lists the devices, <code>--device</code> picks one, and <code>--record</code> writes a <code>.mtrec</code> recording (gzip JSON Lines) to attach to bug reports or replay later.</p>
+<p>Streams raw touch frames from the trackpad. <code>--list</code> lists the devices, <code>--device</code> picks one, and <code>--record</code> writes a <code>.mtrec</code> recording (gzip JSON Lines) to attach to bug reports or replay later. It only listens: it never stops the trackpad, so the system's own gestures keep working.</p>
 <h2 id="probe">probe</h2>
 <pre><code>mtctl probe window [--app BUNDLE_ID]
 mtctl probe frontmost

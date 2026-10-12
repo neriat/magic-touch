@@ -53,6 +53,8 @@
 <tr><td>Activity log</td><td><code>~/Library/Logs/MagicTouch/magictouch.log</code></td></tr>
 <tr><td>Preferences</td><td><code>~/Library/Preferences/com.magictouch.app.plist</code></td></tr>
 </tbody></table>
+<h3 id="my-trackpad-lost-its-system-gestures-mission-control-spaces-pinch-zoom">My trackpad lost its system gestures (Mission Control, Spaces, pinch zoom)</h3>
+<p>If pointing and scrolling still work but the system's multi-finger gestures stopped on one trackpad, an older Magic Touch build (before 1.0.1, including its <code>mtctl</code> tool) could have caused it: it stopped the trackpad when it finished listening. Restart the Mac (or put it to sleep and wake it) to restore the gestures, and update Magic Touch. Version 1.0.1 and later never stop a trackpad; they only register and unregister their frame callback.</p>
 <h2 id="reporting-a-bug">Reporting a bug</h2>
 <p>Run <code>mtctl doctor --export ~/Desktop/magictouch-diagnostics.zip</code> and, if a gesture misbehaves, record it with <code>mtctl dump --record gesture.mtrec --duration 10</code>. Attach both to a <a href="https://github.com/neriat/magic-touch/issues/new/choose">GitHub issue</a>.</p>
 <h2 id="uninstall">Uninstall</h2>
