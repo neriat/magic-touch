@@ -37,7 +37,9 @@ final class RuleEditorUITests: XCTestCase {
         let editRules = try XCTUnwrap(
             items.allElementsBoundByIndex.first { $0.isHittable }, "Edit Rules… should be visible in the status menu")
         editRules.click()
-        XCTAssertTrue(app.windows["Magic Touch"].waitForExistence(timeout: 10), "The editor window should open")
+        // The window's title follows the selected column ("Rules"); its identifier is the scene's.
+        XCTAssertTrue(app.windows["main"].waitForExistence(timeout: 10), "The editor window should open")
+        keepScreenshot("1 window", app)
 
         let newRule = app.buttons["newRule"].firstMatch
         XCTAssertTrue(newRule.waitForExistence(timeout: 5))
@@ -45,6 +47,7 @@ final class RuleEditorUITests: XCTestCase {
         XCTAssertTrue(waitFor { (try? self.rules().count) == before + 1 }, "New Rule should add a rule")
         let created = try XCTUnwrap(rules().last)
         XCTAssertEqual(created["dryRun"] as? Bool, true, "A new rule starts in dry run")
+        keepScreenshot("2 new rule", app)
 
         try pick(fingers: 4, in: app)
         XCTAssertTrue(waitFor { self.lastTrigger()?["fingers"] as? Int == 4 }, "Fingers should be saved")
@@ -62,9 +65,19 @@ final class RuleEditorUITests: XCTestCase {
             }, "The action should be saved")
         let rule = try XCTUnwrap(rules().last)
         XCTAssertEqual(rule["name"] as? String, "4-finger swipe up → Mission Control", "The name follows the rule")
+        keepScreenshot("3 edited rule", app)
     }
 
     // MARK: Helpers
+
+    /// Keeps a screenshot of the editor window in the result bundle (the CI artifact), for review.
+    @MainActor
+    private func keepScreenshot(_ name: String, _ app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.windows["main"].screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
 
     private func rules() throws -> [[String: Any]] {
         let data = try Data(contentsOf: configURL)

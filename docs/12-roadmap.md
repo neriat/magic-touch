@@ -117,7 +117,11 @@ The milestone where Magic Touch becomes useful: real gestures run real actions, 
 
 ## Phase 2 — GUI (optional, after 1.0)
 Built only after v1.0 ships. Each item is its own milestone:
-- **G1** Rule list and rule editor (reads and writes `config.json` through `ConfigStore`) ([07 §3](07-ui-ux.md#3-main-window))
+- **G1** Rule list and rule editor (reads and writes `config.json` through `ConfigStore`) ([07 §3](07-ui-ux.md#3-main-window)) ✅ (in review)
+
+  **As built (G1).** The main window opens from **Edit Rules… (⌘,)**: profiles in the sidebar, the rules list (badges, search, multi-select, context menu, drag to reorder and to move between profiles, Starter Pack empty state) and the rule editor (every trigger and action field, a numeric zone editor, feedback and thresholds, conflicts with fixes, Test This Rule, Run Action Now, New Rule in dry run with Go Live). The logic lives in the new `RuleEditing` package target ([02 §2](02-architecture.md#2-modules)). GUI saves edit `config.json` in place and keep hand edits intact ([06 §1.2](06-data-model.md#12-editing-in-the-app-phase-2-g1)), which replaces the v1 rule that the app never rewrites a user-edited file. Deviations are listed in the **As built (G1)** notes of [07](07-ui-ux.md): no trackpad canvas or zone drawing (G2), no New Rule sheet, no import/export, "Test this rule" simulates the gesture instead of waiting for a real one.
+
+  **Verification.** Swift Testing covers the editing layer (byte-for-byte round trips of every rule of `scripts/e2e-config.json`, a hand-written fixture and the Starter Pack; every action and gesture type; refused edits; undo; external edits), the presentation helpers, the shortcut recorder's parsing, the conflict items and "Test this rule" through the real engine. Every view has a `#Preview` with fixture data. The XCUITest `RuleEditorUITests` opens the window from the menu, creates a rule, changes its fingers, gesture and action, and reads the result from `config.json` (CI only; it needs UI automation).
 - **G2** Zone drawing tool ([07 §4](07-ui-ux.md#4-zones-screen))
 - **G3** Onboarding wizard, full Settings screens, full menus, the Profiles screen, and the Gesture Cheat Sheet ([07](07-ui-ux.md))
 

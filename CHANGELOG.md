@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **G1 — Rule list and rule editor.** **Edit Rules… (⌘,)** in the menu opens the Magic Touch
+  window (the app shows in the Dock while it is open): profiles in the sidebar; the rules list
+  with switches, trigger chips such as `2·↕ Right Edge`, action labels, conflict, invalid,
+  dry-run and fired-just-now badges, search, multi-select, a context menu (Duplicate, Test,
+  Enable/Disable, Move to Profile, Delete), drag to reorder or to move to another profile, and
+  Add Starter Pack when there are no rules; and the rule editor: name (generated until you type
+  one), fingers, zone with a numeric zone editor and zone mode, every gesture with its
+  parameters, every action type (shortcut recorder, app and Shortcuts pickers, AppleScript and
+  shell editors with Run Now, sequences), feedback, thresholds with Reset to global, priority,
+  cooldown, conflicts with fixes, **Test This Rule** (plays the gesture through the engine in
+  dry run and says whether it would fire, or why not), Run Action Now and Go Live. ⌘N adds a
+  rule in dry run. Undo and redo work for every edit.
+- `ConfigStore.saveEdit` and the `RuleEditing` package target: GUI edits change only the rule
+  they touch in `config.json`, keep names, `keys` strings, `$schema`, unknown keys and your
+  formatting, add no IDs, back up the file first and are refused (not written) when they would
+  make a rule invalid. Hand edits made while the window is open show up live (docs/06 §1.2).
+
+### Changed
+- The app may now rewrite `config.json` when you save an edit in the rule editor; before G1 it
+  never rewrote a file you edited (docs/06 §1).
+
 ## [1.0.1] - 2026-10-12
 
 ### Fixed
