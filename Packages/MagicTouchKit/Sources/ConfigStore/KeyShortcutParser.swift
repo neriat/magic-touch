@@ -120,6 +120,30 @@ public enum KeyShortcutParser {
     // swiftlint:enable cyclomatic_complexity
 }
 
+extension KeyShortcutParser {
+    /// The readable name of a key code, such as `"t"`, `"left"` or `"f5"`, or `nil` when the
+    /// syntax has no name for it. Aliases (`enter`, `esc`, `plus`, …) are never returned.
+    public static func keyName(for keyCode: UInt16) -> String? {
+        canonicalNames[keyCode]
+    }
+
+    /// The `"keys"` string for a key code and modifiers, such as `"cmd+shift+t"`, or `nil` when
+    /// the key has no name. Parsing it gives the same key code and modifiers back.
+    public static func keysString(keyCode: UInt16, modifiers: [Modifier]) -> String? {
+        guard let name = keyName(for: keyCode) else { return nil }
+        let order: [Modifier] = [.cmd, .ctrl, .opt, .shift, .fn]
+        let parts = order.filter { modifiers.contains($0) }.map(\.rawValue) + [name]
+        return parts.joined(separator: "+")
+    }
+
+    private static let canonicalNames: [UInt16: String] = {
+        let aliases: Set = ["enter", "backspace", "esc", "plus", "minus"]
+        var names: [UInt16: String] = [:]
+        for (name, code) in keyCodes where !aliases.contains(name) { names[code] = name }
+        return names
+    }()
+}
+
 extension Modifier {
     /// The order modifiers are shown in: ⌃ ⌥ ⇧ ⌘ fn.
     public static let displayOrder: [Modifier] = [.ctrl, .opt, .shift, .cmd, .fn]

@@ -22,6 +22,7 @@ let package = Package(
                 "SystemIntegration",
                 "MagicTouchRuntime",
                 "TouchScript",
+                "RuleEditing",
             ]
         ),
         .executable(name: "mtctl", targets: ["mtctl"]),
@@ -49,6 +50,15 @@ let package = Package(
             dependencies: [
                 "MTSBridge", "TouchCore", "GestureEngine", "ConfigModel", "ConfigStore", "ActionKit",
                 "SystemIntegration",
+            ],
+            swiftSettings: swiftSettings
+        ),
+        // The rule editor's logic (docs/07 §3, Phase 2 G1): editing config.json in place, rule
+        // summaries, conflicts and "Test this rule". The SwiftUI views live in the app target.
+        .target(
+            name: "RuleEditing",
+            dependencies: [
+                "ConfigModel", "ConfigStore", "MagicTouchRuntime", "TouchScript", "GestureEngine", "TouchCore",
             ],
             swiftSettings: swiftSettings
         ),
@@ -88,6 +98,11 @@ let package = Package(
                 "MagicTouchRuntime", "TouchScript", "ActionKit", "ConfigModel", "ConfigStore", "GestureEngine",
                 "TouchCore", "SystemIntegration",
             ],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "RuleEditingTests",
+            dependencies: ["RuleEditing", "ConfigModel", "ConfigStore", "MagicTouchRuntime"],
             swiftSettings: swiftSettings
         ),
         .testTarget(
