@@ -40,13 +40,13 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
 - "Recent" lists the last 5 triggers. Dry-run triggers are marked "(dry run)".
 - "Pause ▸ Until Tomorrow" pauses until midnight. "Resume" is shown only while paused.
 - Dry Run here is the menu's own switch (persisted); the config's `settings.globalDryRun` also applies.
-- The app handles `magictouch://request-accessibility` (shows the system prompt; used by `mtctl doctor --fix`) and `magictouch://reload`; the rest of the URL scheme arrives in M5.
+- The app handles `magictouch://request-accessibility` (shows the system prompt; used by `mtctl doctor --fix`) and `magictouch://reload`; Debug builds also handle `magictouch://debug/simulate` for the e2e suppression case ([13 §9](13-cli-and-verification.md#9-implementation-notes-m4)). The rest of the URL scheme arrives in M5.
 - The Live View window is the only window in v1.0. Opening it temporarily switches the activation policy to `.regular` and switches back when it closes.
 
 ### 0.3 HUD
 - The optional on-screen toast described in §8. It is enabled by default with `settings.hud.enabled`.
 - It confirms that a gesture fired, which is especially useful while the user is learning their rules.
-- The continuous variant (level bar for volume) is included when `adjust` lands in M4.
+- The continuous variant (level bar for volume, a step arrow otherwise) arrived with `adjust` in M4 ([05 §7](05-actions.md#7-implementation-notes-m4)).
 
 ### 0.4 Notifications
 On first launch, the app posts one user notification: "Magic Touch is running. Edit your gestures in config.json." Clicking it opens the config. Later problems do not use notifications; they go to Issues in the menu.

@@ -103,13 +103,13 @@ On first launch, if `config.json` does not exist, the app writes this rule set a
 | 7 | Next Space | 4 fingers, Whole Pad, swipe left | System: next Space | ❌ |
 | 8 | Previous Space | 4 fingers, Whole Pad, swipe right | System: previous Space | ❌ |
 | 9 | Close Tab | 3 fingers, Top Edge, swipe down | Shortcut: ⌘W | ❌ |
-| 10 | Back / Forward | 3 fingers, Whole Pad, tip-tap left/right | Mouse button 4 / 5 | ❌ |
+| 10 | Back / Forward | 2 fingers (one rests, one taps), Whole Pad, tip-tap left/right | Mouse button 4 / 5 | ❌ |
 
 Rule 10 is written as two rules, "Back" (tip-tap left → `mouseClick(back)`, button number 3) and "Forward" (tip-tap right → `mouseClick(forward)`, button number 4), because a rule has one trigger.
 
 Rules 5–8 reproduce the built-in behavior, so users can turn off the macOS versions and customize Magic Touch's versions instead, for example by limiting them to a zone. The JSON for these rules is in [06 §6](06-data-model.md#6-example-config).
 
-Rules whose gesture type is not implemented yet in the current milestone (for example slide before M4) are still written to the config. The engine skips them and logs "gesture type not available yet".
+Rules whose gesture type is not implemented yet in the current milestone (for example slide before M4) are still written to the config. The engine skips them and logs why. Since M4 every Starter Pack gesture runs; `ConflictAnalyzer` decides which rules duplicate an enabled built-in gesture Magic Touch can't suppress, and those are written disabled with a log line ([09 §11](09-system-integration.md#11-implementation-notes-m4)). A tip-tap's finger count includes the resting finger, so Back/Forward are 2-finger rules.
 
 ## 5. UX principles
 

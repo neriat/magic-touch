@@ -155,7 +155,7 @@ final class AppCoordinator {
     }
 
     /// Handles `magictouch://…` URLs: `request-accessibility`, `reload` and, in Debug builds only,
-    /// `debug/simulate` (docs/13 §8). The rest arrive in M5.
+    /// `debug/simulate` (docs/13 §9). The rest arrive in M5.
     func open(_ url: URL) {
         guard url.scheme == "magictouch" else { return }
         switch url.host() ?? url.path() {
@@ -167,7 +167,7 @@ final class AppCoordinator {
     }
 
     /// `magictouch://debug/simulate?…`: plays a simulated gesture through a second engine whose
-    /// claim the event tap honors, so `scripts/e2e.sh` can check suppression (docs/13 §8).
+    /// claim the event tap honors, so `scripts/e2e.sh` can check suppression (docs/13 §9).
     /// Release builds ignore it.
     private func debugCommand(_ url: URL) {
         #if DEBUG

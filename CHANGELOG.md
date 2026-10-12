@@ -8,6 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **M4 — Zones, continuous gestures & scroll suppression.** New recognizers: slide (continuous
+  steps, invert, acceleration, early claims in zones), pinch and rotate (discrete or continuous,
+  never waiting on each other) and tip-tap (left/right, repeatable); zone modes start, stay and
+  centroid. `adjust` and `stepped` run per continuous step, with an `ENDED` summary line, a
+  volume level HUD (CoreAudio) and rate-limited haptics. The app runs `EventSuppressor`, a
+  HID-level event tap on its own thread that swallows scroll (including momentum), gesture
+  events and tap-to-click pairs of claimed sessions, re-enables itself and counts swallowed and
+  leaked events (status file, `mtctl doctor`). `SystemGestureReader` reads every built-in
+  trackpad gesture and `ConflictAnalyzer` reports the docs/04 §9 conflicts in `mtctl validate`,
+  `mtctl doctor`, the log and the Starter Pack (Volume Strip, Brightness Strip and Back/Forward
+  now run). `mtctl simulate` gains pinch, rotate and tip-tap phrases, `--hold` and (Debug app)
+  `--via-app`; `mtctl probe scroll` and test-marked events in `watch-events` support the new
+  e2e suppression case. `scripts/e2e.sh` now has 22 cases.
+
+### Fixed
+- `make build` and `make test-ui` regenerate the Xcode project first (`xcodegen generate
+  --use-cache`), so a checkout whose generated project predates new `App/` files builds.
+- Two config backups written in the same millisecond no longer overwrite each other.
 - **M3 — It works end to end.** Real gestures run real actions, driven by `config.json`.
   `ConfigStore` loads the hand-editable format (optional IDs, zones and profiles by name,
   presets, `"keys": "cmd+shift+t"`, short forms), validates it with rule paths, keeps the last
