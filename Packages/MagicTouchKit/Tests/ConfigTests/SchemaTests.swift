@@ -12,6 +12,7 @@ private let repositoryRoot = URL(fileURLWithPath: #filePath)
 private struct MiniSchema {
     let root: [String: Any]
 
+    // swiftlint:disable cyclomatic_complexity function_body_length
     func errors(_ value: Any, _ schema: [String: Any], path: String = "$") -> [String] {
         if let reference = schema["$ref"] as? String {
             let name = reference.replacingOccurrences(of: "#/$defs/", with: "")
@@ -37,16 +38,21 @@ private struct MiniSchema {
             let double = number.doubleValue
             if let minimum = schema["minimum"] as? Double, double < minimum { found.append("\(path): < \(minimum)") }
             if let maximum = schema["maximum"] as? Double, double > maximum { found.append("\(path): > \(maximum)") }
-            if let minimum = schema["exclusiveMinimum"] as? Double, double <= minimum { found.append("\(path): ≤ \(minimum)") }
+            if let minimum = schema["exclusiveMinimum"] as? Double, double <= minimum {
+                found.append("\(path): ≤ \(minimum)")
+            }
         }
         if let string = value as? String {
             if let minimum = schema["minLength"] as? Int, string.count < minimum { found.append("\(path): too short") }
-            if let pattern = schema["pattern"] as? String, string.range(of: pattern, options: .regularExpression) == nil {
+            if let pattern = schema["pattern"] as? String, string.range(of: pattern, options: .regularExpression) == nil
+            {
                 found.append("\(path): does not match \(pattern)")
             }
         }
         if let array = value as? [Any] {
-            if let maximum = schema["maxItems"] as? Int, array.count > maximum { found.append("\(path): too many items") }
+            if let maximum = schema["maxItems"] as? Int, array.count > maximum {
+                found.append("\(path): too many items")
+            }
             if let items = schema["items"] as? [String: Any] {
                 for (index, item) in array.enumerated() { found += errors(item, items, path: "\(path)[\(index)]") }
             }
@@ -66,6 +72,7 @@ private struct MiniSchema {
         }
         return found
     }
+    // swiftlint:enable cyclomatic_complexity function_body_length
 
     private func matches(_ value: Any, type: String) -> Bool {
         let isBool = (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
@@ -120,10 +127,14 @@ private func schema() throws -> MiniSchema {
 
 @Test func schemaRejectsBrokenConfigs() throws {
     let schema = try schema()
+    let rule = #"{"schemaVersion": 1, "rules": [{"name": "A", "trigger": TRIGGER, "action": ACTION}]}"#
     let broken: [String] = [
-        #"{"schemaVersion": 1, "rules": [{"name": "A", "trigger": {"fingers": 7, "gesture": "tap"}, "action": "none"}]}"#,
-        #"{"schemaVersion": 1, "rules": [{"name": "A", "trigger": {"fingers": 1, "gesture": {"type": "swipe"}}, "action": "none"}]}"#,
-        #"{"schemaVersion": 1, "rules": [{"name": "A", "trigger": {"fingers": 1, "gesture": "tap"}, "action": {"type": "beep"}}]}"#,
+        rule.replacingOccurrences(of: "TRIGGER", with: #"{"fingers": 7, "gesture": "tap"}"#)
+            .replacingOccurrences(of: "ACTION", with: #""none""#),
+        rule.replacingOccurrences(of: "TRIGGER", with: #"{"fingers": 1, "gesture": {"type": "swipe"}}"#)
+            .replacingOccurrences(of: "ACTION", with: #""none""#),
+        rule.replacingOccurrences(of: "TRIGGER", with: #"{"fingers": 1, "gesture": "tap"}"#)
+            .replacingOccurrences(of: "ACTION", with: #"{"type": "beep"}"#),
         #"{"schemaVersion": 1, "bogus": true}"#,
     ]
     for text in broken {
