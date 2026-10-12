@@ -122,9 +122,9 @@ public struct EngineSnapshot: Sendable {
     public var startCentroid: SIMD2<Float>
     /// The accumulated centroid movement, in short-axis units.
     public var translation: SIMD2<Float>
-    /// `spread / startSpread` (1 with fewer than two fingers).
+    /// The accumulated spread ratio (`spread / startSpread` across finger-count changes).
     public var spreadRatio: Float
-    /// Accumulated rotation in degrees (computed from M5; 0 until then).
+    /// Accumulated rotation in degrees, counter-clockwise positive.
     public var rotation: Float
     /// Seconds since the first finger landed.
     public var duration: Double

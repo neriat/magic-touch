@@ -178,6 +178,8 @@ struct EngineCore {
         }
         updateRecognizers(&device, now: now)
         arbitrate(&device, now: now)
+        // A candidate that claims early may become the top one later (a higher one failed).
+        if device.session?.claimedBy == nil { claimEarlyIfNeeded(&device) }
     }
 
     /// Ends the device's session at `now` (the last frame's time).
