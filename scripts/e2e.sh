@@ -28,10 +28,12 @@ mkdir -p "$MT_E2E_DIR"
 
 PASSED=0
 FAILED=0
+SKIPPED=0
 FAILURES=()
 
 pass() { PASSED=$((PASSED + 1)); printf 'PASS  %-20s %s\n' "$1" "$2"; }
 fail() { FAILED=$((FAILED + 1)); FAILURES+=("$1"); printf 'FAIL  %-20s %s\n' "$1" "$2"; }
+skip() { SKIPPED=$((SKIPPED + 1)); printf 'SKIP  %-20s %s\n' "$1" "$2"; }
 note() { printf '      %s\n' "$*"; }
 
 # ---------------------------------------------------------------------------- preflight
@@ -360,7 +362,12 @@ fi
 # an app (and each is a 1-pixel scroll anyway).
 STATUS_FILE="$HOME/Library/Application Support/MagicTouch/status.json"
 status_field() { jq -r "$1" "$STATUS_FILE" 2>/dev/null; }
-if ! "$MTCTL" probe running com.magictouch.app >/dev/null || [[ "$(status_field '.eventTap.state')" != running* ]]; then
+# The --via-app cases need a Debug app (Release builds ignore magictouch://debug/… URLs).
+release_app() { [[ "$(status_field '.process.debugBuild')" == false ]]; }
+NEEDS_DEBUG="the running app is a Release build; --via-app needs a Debug app (make run, or make install INSTALL_CONFIG=Debug)"
+if release_app; then
+  skip suppression "$NEEDS_DEBUG"
+elif ! "$MTCTL" probe running com.magictouch.app >/dev/null || [[ "$(status_field '.eventTap.state')" != running* ]]; then
   fail suppression "the Magic Touch app is not running with its event tap (make run): $(status_field '.eventTap.state')"
 else
   SCROLL_BEFORE=$(status_field '.suppression.scroll // 0')
@@ -445,7 +452,9 @@ fi
 # paused and a gesture played through the app (--via-app) fires nothing; `resume` → it fires.
 # The URL goes to the running copy (open -a), not to whichever copy Launch Services prefers.
 # The pause state is restored at the end (cleanup resumes if the app was not paused before).
-if ! "$MTCTL" probe running com.magictouch.app >/dev/null || [[ "$(status_field '.process.pid')" == "" ]]; then
+if release_app; then
+  skip pause-url "$NEEDS_DEBUG"
+elif ! "$MTCTL" probe running com.magictouch.app >/dev/null || [[ "$(status_field '.process.pid')" == "" ]]; then
   fail pause-url "the Magic Touch app is not running (make run)"
 else
   APP_PATH=$(status_field '.process.bundlePath')
@@ -472,7 +481,9 @@ else
 fi
 
 # 27. Per-app profiles inside the app: the same Safari rule fires through the app's engine.
-if "$MTCTL" probe running com.magictouch.app >/dev/null; then
+if release_app; then
+  skip safari-via-app "$NEEDS_DEBUG"
+elif "$MTCTL" probe running com.magictouch.app >/dev/null; then
   "$MTCTL" simulate "3-finger swipe down" --zone "Top Edge" --frontmost com.apple.Safari --config "$CONFIG" --via-app \
     >"$MT_E2E_DIR/via-safari.txt" 2>&1
   if [[ $? == 0 ]] && grep -q 'finished: 1 event(s) (Safari Close Tab)' "$MT_E2E_DIR/via-safari.txt"; then
@@ -485,7 +496,7 @@ else
 fi
 
 echo
-echo "# $PASSED passed, $FAILED failed"
+echo "# $PASSED passed, $FAILED failed$([[ $SKIPPED -gt 0 ]] && echo ", $SKIPPED skipped")"
 if [[ $FAILED -gt 0 ]]; then
   echo "# failed: ${FAILURES[*]}"
   exit 1

@@ -22,6 +22,9 @@ public struct RuntimeStatus: Sendable, Codable, Hashable {
         public var signing: CodeSigningInfo?
         /// When the runtime started.
         public var startedAt: Date
+        /// Whether this is a Debug build (which honors the `magictouch://debug/…` routes that
+        /// `mtctl simulate --via-app` uses). `nil` from apps older than 1.0.
+        public var debugBuild: Bool?
     }
 
     /// One device.
