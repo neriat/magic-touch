@@ -96,6 +96,13 @@ public struct ConfigDocument: Sendable {
         try insert([value], in: "zones", at: nil)
     }
 
+    /// Removes the zones at `indices`.
+    public mutating func removeZones(at indices: IndexSet) throws(EditError) {
+        let count = root["zones"]?.elements?.count ?? 0
+        let layout = (0..<count).filter { !indices.contains($0) }.map { Layout.original($0) }
+        try rebuild("zones", layout)
+    }
+
     // MARK: Generic array edits
 
     private mutating func replace(in key: String, at index: Int, with value: JSONValue) throws(EditError) {

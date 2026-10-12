@@ -25,7 +25,10 @@ struct RuleEditorView: View {
                 Toggle("Enabled", isOn: binding(\.enabled))
                     .accessibilityIdentifier("ruleEnabled")
             }
-            TriggerSection(trigger: binding(\.trigger), zones: zones)
+            TriggerSection(
+                trigger: binding(\.trigger), zones: zones, aspectRatio: context.padAspectRatio,
+                drawZone: { rect in context.model.createZone(rect: rect, assigningTo: draft, replacing: rule.id) },
+                editZones: { context.showZones(selecting: draft.trigger.zoneID) })
             Section("Action") {
                 ActionEditor(action: binding(\.action), rule: draft, depth: 0)
             }

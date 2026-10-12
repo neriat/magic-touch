@@ -110,11 +110,4 @@ extension RuleEditorModel {
         let system = systemGestures()
         perform("Add Starter Pack") { try RuleEdits.addStarterPack(system: system, in: $0) }
     }
-
-    /// Adds or changes a custom zone.
-    @discardableResult
-    public func setZone(name: String, rect: NormRect) -> Zone? {
-        let after = perform("Edit Zone") { try RuleEdits.setZone(name: name, rect: rect, in: $0) }
-        return after?.config.zones.first { $0.name.lowercased() == name.lowercased() }
-    }
 }
