@@ -32,4 +32,30 @@ final class LaunchSmokeTests: XCTestCase {
         XCTAssertTrue(mainWindow.waitForExistence(timeout: 5), "The main window should open")
         XCTAssertTrue(mainWindow.outlines.staticTexts["Rules"].exists, "The sidebar should list Rules")
     }
+
+    /// The Playground shows the trackpad mirror with the idle hint (docs/08 §2).
+    @MainActor
+    func testPlaygroundShowsTheMirror() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest"]
+        app.launch()
+        defer { app.terminate() }
+
+        let statusItem = app.statusItems.firstMatch
+        XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
+        statusItem.click()
+        XCTAssertTrue(app.menuItems["Open Magic Touch…"].waitForExistence(timeout: 5))
+        app.typeKey("o", modifierFlags: .command)
+
+        let mainWindow = app.windows.firstMatch
+        XCTAssertTrue(mainWindow.waitForExistence(timeout: 5))
+        let playground = mainWindow.outlines.staticTexts["Playground"]
+        XCTAssertTrue(playground.waitForExistence(timeout: 5))
+        playground.click()
+
+        XCTAssertTrue(
+            mainWindow.staticTexts["Touch the trackpad"].waitForExistence(timeout: 5),
+            "The idle mirror should invite the user to touch the trackpad")
+        XCTAssertTrue(mainWindow.staticTexts["playground.stats"].exists, "The header should show fps and drops")
+    }
 }

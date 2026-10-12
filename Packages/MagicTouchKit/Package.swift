@@ -28,7 +28,7 @@ let package = Package(
     targets: [
         .target(name: "CMultitouch"),
         .target(name: "MTSBridge", dependencies: ["CMultitouch", "TouchCore"], swiftSettings: swiftSettings),
-        .target(name: "TouchCore", swiftSettings: swiftSettings),
+        .target(name: "TouchCore", resources: [.copy("Resources/Demo.mtrec")], swiftSettings: swiftSettings),
         .target(name: "ConfigModel", swiftSettings: swiftSettings),
         .target(name: "ConfigStore", dependencies: ["ConfigModel"], swiftSettings: swiftSettings),
         .target(name: "GestureEngine", dependencies: ["TouchCore", "ConfigModel"], swiftSettings: swiftSettings),
@@ -47,6 +47,11 @@ let package = Package(
         ),
         .executableTarget(name: "mtdump", dependencies: ["MTSBridge", "TouchCore"], swiftSettings: swiftSettings),
         .testTarget(name: "TouchCoreTests", dependencies: ["TouchCore"], swiftSettings: swiftSettings),
+        .testTarget(
+            name: "MTSBridgeTests", dependencies: ["MTSBridge", "CMultitouch", "TouchCore"],
+            swiftSettings: swiftSettings),
+        .testTarget(
+            name: "MagicTouchUIKitTests", dependencies: ["MagicTouchUI", "TouchCore"], swiftSettings: swiftSettings),
         .testTarget(
             name: "GestureEngineTests",
             dependencies: ["GestureEngine"],

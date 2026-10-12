@@ -7,6 +7,14 @@ import os
 /// the main window is opened.
 @main
 struct MagicTouchApp: App {
+    @State private var coordinator: AppCoordinator
+
+    init() {
+        let coordinator = AppCoordinator()
+        coordinator.start()
+        _coordinator = State(initialValue: coordinator)
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuBarMenu()
@@ -18,6 +26,7 @@ struct MagicTouchApp: App {
 
         Window("Magic Touch", id: WindowID.main) {
             MainView()
+                .environment(coordinator)
         }
         .defaultSize(width: 1100, height: 720)
         .windowToolbarStyle(.unified)
