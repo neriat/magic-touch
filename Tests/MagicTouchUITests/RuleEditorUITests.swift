@@ -31,8 +31,11 @@ final class RuleEditorUITests: XCTestCase {
         let statusItem = app.statusItems.firstMatch
         XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
         statusItem.click()
-        let editRules = app.menuItems["Edit Rules…"]
-        XCTAssertTrue(editRules.waitForExistence(timeout: 5), "The menu should offer Edit Rules…")
+        // The main menu has an "Edit Rules…" item too (⌘,); click the one in the open status menu.
+        let items = app.menuItems.matching(identifier: "Edit Rules…")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 5), "The menu should offer Edit Rules…")
+        let editRules = try XCTUnwrap(
+            items.allElementsBoundByIndex.first { $0.isHittable }, "Edit Rules… should be visible in the status menu")
         editRules.click()
         XCTAssertTrue(app.windows["Magic Touch"].waitForExistence(timeout: 10), "The editor window should open")
 

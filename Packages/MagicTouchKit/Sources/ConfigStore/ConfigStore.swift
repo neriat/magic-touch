@@ -50,8 +50,8 @@ public struct ConfigUpdate: Sendable {
 
 /// Loads, watches, backs up and (rarely) writes `config.json` (docs/06 §1).
 ///
-/// The store never rewrites a file the user edited: it writes only when creating the default
-/// config or after a migration. File changes, including editors that save by renaming a new
+/// The store writes only when creating the default config, after a migration, and when the user
+/// saves an edit in the rule editor (``saveEdit(_:expected:)``, docs/06 §1.2). File changes, including editors that save by renaming a new
 /// file over the old one, are picked up within about 100 ms. A file that cannot be used keeps
 /// the last valid config active.
 @MainActor
