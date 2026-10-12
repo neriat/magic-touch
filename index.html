@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magic Touch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav><a class="brand" href="index.html">Magic Touch</a><a href="getting-started.html">Getting started</a><a href="config-reference.html">Config reference</a><a href="mtctl.html">mtctl</a><a href="faq.html">FAQ</a></nav></header>
+<main>
+<h1 id="magic-touch">Magic Touch</h1>
+<p>Magic Touch is a small menu-bar app for macOS 26 (Tahoe) and later on Apple silicon. It adds <strong>custom trackpad gestures</strong>: taps, double-taps, long-presses, swipes, edge swipes, slides, pinches, rotations and tip-taps, with 1 to 5 fingers, limited to <strong>zones</strong> of the trackpad and to <strong>per-app profiles</strong>. Each gesture runs an action: a mouse click, a keyboard shortcut, a media key, volume or brightness, Mission Control and Spaces, opening an app, URL or file, a Shortcut, an AppleScript, a shell command, or window moves.</p>
+<p>Version 1.0 is driven by a plain <code>config.json</code> file that reloads as you save it, and comes with the <code>mtctl</code> command-line tool to check, simulate and debug gestures.</p>
+<h2 id="install">Install</h2>
+<p><strong>Homebrew</strong> (recommended, updates through Homebrew or the app):</p>
+<pre><code class="language-sh">brew install --cask neriat/tap/magic-touch</code></pre>
+<p><strong>DMG:</strong> download <code>MagicTouch-X.Y.Z.dmg</code> from the <a href="https://github.com/neriat/magic-touch/releases/latest">latest release</a>, open it and drag <strong>Magic Touch</strong> to <strong>Applications</strong>.</p>
+<p>Requirements: macOS 26 or later, an Apple silicon Mac, and a built-in trackpad or a Magic Trackpad.</p>
+<p>The app updates itself with Sparkle (menu ▸ <strong>Check for Updates…</strong>).</p>
+<h2 id="documentation">Documentation</h2>
+<ul><li><a href="getting-started.html">Getting started</a>: first launch, permissions and your first rule.</li><li><a href="config-reference.html">Configuration reference</a>: every key of <code>config.json</code>, generated from the JSON Schema.</li><li><a href="mtctl.html"><code>mtctl</code> reference</a>: the command-line tool.</li><li><a href="faq.html">FAQ</a>: permissions, conflicts with built-in gestures, updates and uninstalling.</li></ul>
+<p>The JSON Schema is published at <a href="schema/v1.json"><code>schema/v1.json</code></a>; point <code>&quot;$schema&quot;</code> at <code>https://neriat.github.io/magic-touch/schema/v1.json</code> and editors such as VS Code autocomplete and check your config as you type.</p>
+<h2 id="source">Source</h2>
+<p>Magic Touch is MIT-licensed. Source, issues and releases: <a href="https://github.com/neriat/magic-touch">github.com/neriat/magic-touch</a>.</p>
+</main>
+<footer>Magic Touch · MIT License · <a href="https://github.com/neriat/magic-touch">GitHub</a></footer>
+</body>
+</html>

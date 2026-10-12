@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mtctl reference — Magic Touch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav><a class="brand" href="index.html">Magic Touch</a><a href="getting-started.html">Getting started</a><a href="config-reference.html">Config reference</a><a href="mtctl.html" class="current">mtctl</a><a href="faq.html">FAQ</a></nav></header>
+<main>
+<h1 id="mtctl-reference"><code>mtctl</code> reference</h1>
+<p><code>mtctl</code> is Magic Touch's command-line tool. It loads the same config and runs the same gesture engine and actions as the app, so you can check a config, see what a gesture would do, and find out why a gesture did not fire, all from the terminal.</p>
+<pre><code>mtctl &lt;command&gt; [options]</code></pre>
+<p>Options take a value as <code>--name value</code> or <code>--name=value</code>. Durations accept <code>500ms</code>, <code>2s</code>, <code>1.5</code> (seconds) or <code>1m</code>. Unless <code>--config PATH</code> is given, commands use the app's config, <code>~/Library/Application Support/MagicTouch/config.json</code>.</p>
+<p>Install it with <code>make install</code> from a checkout of the repository (it lands in <code>~/.local/bin/mtctl</code>), or build it with <code>make mtctl</code>.</p>
+<h2 id="exit-codes">Exit codes</h2>
+<table>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>OK. For <code>simulate</code> and <code>replay</code>, at least one rule fired</td></tr>
+<tr><td>1</td><td>Command error: bad arguments, file not found, or the action failed</td></tr>
+<tr><td>2</td><td>The config is invalid or could not be loaded</td></tr>
+<tr><td>3</td><td><code>simulate</code> / <code>replay</code>: no rule fired</td></tr>
+<tr><td>4</td><td>A permission is missing (Accessibility for the terminal, for <code>--execute</code>, <code>watch-events</code> and <code>doctor</code>)</td></tr>
+<tr><td>5</td><td>Touch input is unavailable</td></tr>
+</tbody></table>
+<h2 id="validate">validate</h2>
+<pre><code>mtctl validate [path] [--config path] [--json]</code></pre>
+<p>Loads a config (default: the app's <code>config.json</code>), checks it against the JSON Schema and the validator, and reports conflicts with the built-in macOS trackpad gestures. Each line names the rule and the JSON path:</p>
+<pre><code>✘ rules[3] &quot;Launch Foo&quot;: action.bundleID &quot;com.foo.Bar&quot; — no app with this bundle ID is installed
+⚠ rules[0] &quot;Middle Click&quot;: duplicates built-in &quot;Look up (tap with three fingers)&quot;. Turn it off in System Settings ▸ Trackpad ▸ Point &amp; Click
+✔ 11 rules valid, 1 error, 1 warning</code></pre>
+<p>Exit code 2 when the config has errors.</p>
+<h2 id="init">init</h2>
+<pre><code>mtctl init [path] [--config path] [--force]</code></pre>
+<p>Writes the Starter Pack config. Without <code>--force</code> it refuses to overwrite an existing file.</p>
+<h2 id="run-action">run-action</h2>
+<pre><code>mtctl run-action &#x27;&lt;action json&gt;&#x27; [--delay 2s] [--json]
+mtctl run-action --rule NAME [--config path] [--delay 2s] [--json]</code></pre>
+<p>Runs one action immediately through the real action dispatcher and prints the result. <code>--delay</code> waits first, so you can move the cursor somewhere useful.</p>
+<pre><code class="language-sh">mtctl run-action &#x27;{&quot;type&quot;:&quot;mouseClick&quot;,&quot;button&quot;:&quot;middle&quot;}&#x27;
+mtctl run-action &#x27;{&quot;type&quot;:&quot;systemKey&quot;,&quot;key&quot;:&quot;volumeUp&quot;}&#x27;
+mtctl run-action --rule &quot;Launch Terminal&quot;</code></pre>
+<h2 id="simulate">simulate</h2>
+<pre><code>mtctl simulate &quot;&lt;gesture&gt;&quot; [options]</code></pre>
+<p>Builds synthetic touch frames for a gesture, runs them through the engine with your config and prints every engine decision: sessions, claims, recognitions, the action, and why each other rule was not a candidate. It is a dry run unless you pass <code>--execute</code>.</p>
+<table>
+<thead><tr><th>Phrase</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>3-finger tap</code></td><td>fingers land at the pad center and lift after 80 ms</td></tr>
+<tr><td><code>2-finger double-tap</code></td><td>two taps 150 ms apart</td></tr>
+<tr><td><code>1-finger long-press</code></td><td>held 700 ms</td></tr>
+<tr><td><code>4-finger swipe up</code> (<code>down</code>, <code>left</code>, <code>right</code>, <code>up-left</code>, …)</td><td>moves 30% in 200 ms</td></tr>
+<tr><td><code>2-finger edge-swipe from right going left</code></td><td>starts in the edge band</td></tr>
+<tr><td><code>2-finger slide up 25%</code></td><td>continuous: moves 25% over 400 ms</td></tr>
+<tr><td><code>2-finger pinch in</code> / <code>pinch out</code></td><td>the spread changes ±40% over 300 ms</td></tr>
+<tr><td><code>2-finger rotate cw 45</code></td><td>turns 45° (default) over 300 ms</td></tr>
+<tr><td><code>tip-tap left</code> / <code>3-finger tip-tap right</code></td><td>rest, then tap a finger beside the resting one(s)</td></tr>
+</tbody></table>
+<table>
+<thead><tr><th>Option</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>--at x,y</code></td><td>start centroid, normalized (0…1, origin bottom-left)</td></tr>
+<tr><td><code>--zone NAME</code></td><td>start at the center of this zone</td></tr>
+<tr><td><code>--config PATH</code></td><td>use another config</td></tr>
+<tr><td><code>--frontmost BUNDLE_ID</code></td><td>pretend this app is frontmost (per-app profiles)</td></tr>
+<tr><td><code>--jitter 0.003</code></td><td>add noise to the positions</td></tr>
+<tr><td><code>--stagger 30ms</code></td><td>land the fingers one after another</td></tr>
+<tr><td><code>--device builtIn16|builtIn14|magicTrackpad</code></td><td>the trackpad's size</td></tr>
+<tr><td><code>--hold 500ms</code></td><td>rest the fingers this long before they move</td></tr>
+<tr><td><code>--execute</code></td><td>run the actions (needs Accessibility for the terminal)</td></tr>
+<tr><td><code>--via-app</code></td><td>Debug builds of the app only: play the gesture through the running app</td></tr>
+<tr><td><code>--json</code></td><td>one JSON object per line</td></tr>
+</tbody></table>
+<pre><code>$ mtctl simulate &quot;2-finger swipe up&quot; --zone &quot;Left Edge&quot;
+simulating &quot;2-finger swipe up&quot; in Left Edge at (0.10, 0.50), 31 frames, config … — dry run
+session 1 began
+  ⚑ Launch Terminal    claimed the session
+  ✔ Launch Terminal    RECOGNIZED at 117ms
+→ action openApp(com.apple.Terminal)  [dry run — use --execute to run]
+session 1 ended: 2 finger(s), 242 ms, started in Left Edge
+  ✕ Middle Click       not a candidate: fingers 2 ≠ 3
+✔ 1 rule fired (dry run)</code></pre>
+<h2 id="replay">replay</h2>
+<pre><code>mtctl replay &lt;file.mtrec&gt; [--execute] [--speed 1.0] [--config path] [--frontmost BUNDLE_ID] [--json]</code></pre>
+<p>Feeds a recording (made with <code>mtctl dump --record</code>) through the engine, with the same output as <code>simulate</code>. <code>--speed 0</code> replays as fast as possible; the result does not depend on the speed.</p>
+<h2 id="listen">listen</h2>
+<pre><code>mtctl listen [--execute] [--force] [--raw] [--duration 10] [--config path] [--json]</code></pre>
+<p>Runs the live trackpad through the engine and prints sessions and outcomes as they happen: the quickest answer to "why didn't my gesture fire?". It is a dry run unless you pass <code>--execute</code>. <code>--raw</code> also prints the frames. <code>--duration</code> stops after that many seconds. With <code>--execute</code>, it refuses while the app is running and enabled (every action would run twice) unless you pass <code>--force</code>.</p>
+<h2 id="doctor">doctor</h2>
+<pre><code>mtctl doctor [--json] [--quick] [--config path]
+mtctl doctor --fix [--app PATH] [--timeout 3m]
+mtctl doctor --export path.zip [--include-scripts] [--log-hours 2]</code></pre>
+<p>Prints a status report, one line per check, each with ✔, ⚠, ✘ or ℹ and a fix hint:</p>
+<ul><li>macOS and app version; whether the app is running, enabled or paused</li><li>the touch framework, the trackpads and their frame rate (<code>--quick</code> skips the 2-second sample)</li><li>Accessibility for the app <strong>and</strong> for your terminal; Input Monitoring</li><li>the config: path, validity and rule count; the log path</li><li>Secure Input, the event tap and its suppression counters</li><li>conflicts with built-in trackpad gestures, per-app profiles, Launch at Login, ignore after typing, tap to click and the device watchdog</li></ul>
+<p>Exit code 4 when the terminal lacks Accessibility, 1 when any line is ✘, else 0.</p>
+<p><code>--fix</code> walks through the Accessibility grant: it prompts for the terminal if needed, asks the app to show its system prompt, opens System Settings ▸ Privacy &amp; Security ▸ Accessibility, reveals <code>Magic Touch.app</code> in Finder for dragging into the list, then waits (<code>--timeout</code>, default 3 minutes) until the app reports the grant. <code>--app</code> picks the app bundle. It never edits the permission database or clicks in System Settings.</p>
+<p><code>--export</code> writes a diagnostics bundle (a zip, or a folder) for bug reports: the doctor report, the app's status file, the config, the activity log and the last <code>--log-hours</code> hours (default 2) of the unified log. AppleScript and shell sources are redacted unless you pass <code>--include-scripts</code>.</p>
+<h2 id="watch-events">watch-events</h2>
+<pre><code>mtctl watch-events [--for 5s] [--all] [--swallow] [--json]</code></pre>
+<p>Prints the mouse and keyboard events Magic Touch posts (they carry a marker), one per line, such as <code>otherMouseDown button=2 click=1 [MTCH]</code>. <code>--all</code> prints every mouse, keyboard, scroll and system event. <code>--swallow</code> drops the marked events after printing them, so test clicks and keys never reach an app. Needs Accessibility for the terminal.</p>
+<h2 id="dump">dump</h2>
+<pre><code>mtctl dump [--list] [--device N] [--json] [--record out.mtrec] [--duration 10]</code></pre>
+<p>Streams raw touch frames from the trackpad. <code>--list</code> lists the devices, <code>--device</code> picks one, and <code>--record</code> writes a <code>.mtrec</code> recording (gzip JSON Lines) to attach to bug reports or replay later.</p>
+<h2 id="probe">probe</h2>
+<pre><code>mtctl probe window [--app BUNDLE_ID]
+mtctl probe frontmost
+mtctl probe running BUNDLE_ID
+mtctl probe quit BUNDLE_ID [--force]
+mtctl probe scroll [--count 5] [--dy 1] [--interval 50ms]</code></pre>
+<p>Small effect probes used by the repository's end-to-end script: the focused window's frame, the frontmost app, whether an app runs, quitting an app, and posting test-marked scroll events (run <code>scroll</code> only while <code>watch-events --swallow</code> is live).</p>
+<h2 id="bench">bench</h2>
+<pre><code>mtctl bench [--rules 50] [--frames 20000] [--json]</code></pre>
+<p>Times the hot paths against the performance budgets: the gesture engine's <code>process(frame)</code> with 50 rules (p99 &lt; 200 µs), the MultitouchSupport callback (p99 &lt; 50 µs) and the event tap callback (p99 &lt; 20 µs). Exits 1 when a budget is missed. Build mtctl in release mode for meaningful numbers (<code>make bench</code>).</p>
+<h2 id="version">version</h2>
+<pre><code>mtctl version</code></pre>
+<p>Prints the version. <code>mtctl help</code> prints the usage.</p>
+</main>
+<footer>Magic Touch · MIT License · <a href="https://github.com/neriat/magic-touch">GitHub</a></footer>
+</body>
+</html>

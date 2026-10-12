@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ — Magic Touch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav><a class="brand" href="index.html">Magic Touch</a><a href="getting-started.html">Getting started</a><a href="config-reference.html">Config reference</a><a href="mtctl.html">mtctl</a><a href="faq.html" class="current">FAQ</a></nav></header>
+<main>
+<h1 id="faq">FAQ</h1>
+<h2 id="permissions">Permissions</h2>
+<h3 id="which-permissions-does-magic-touch-need">Which permissions does Magic Touch need?</h3>
+<table>
+<thead><tr><th>Permission</th><th>Why</th><th>Needed when</th></tr></thead>
+<tbody>
+<tr><td><strong>Accessibility</strong></td><td>post clicks and keys, move windows, and swallow the scroll/click events of gestures it claims (event tap)</td><td>always</td></tr>
+<tr><td><strong>Input Monitoring</strong></td><td>a listen-only keyboard tap that ignores gestures right after you type</td><td>only if <code>settings.ignoreAfterTypingMs</code> &gt; 0</td></tr>
+<tr><td><strong>Automation</strong> (Apple Events)</td><td>run AppleScript actions; macOS asks per target app the first time</td><td>only for AppleScript actions</td></tr>
+</tbody></table>
+<p>Reading the trackpad itself needs no permission. Magic Touch is not sandboxed and never edits the permission database.</p>
+<h3 id="gestures-are-recognized-but-nothing-happens">Gestures are recognized but nothing happens</h3>
+<p>Check the menu: a warning triangle on the icon and an <strong>Issues</strong> submenu mean something needs attention, usually Accessibility. Then run <code>mtctl doctor</code>. Also check that <strong>Dry Run</strong> is off and the app is not paused.</p>
+<h3 id="i-granted-accessibility-but-macos-keeps-asking-again">I granted Accessibility, but macOS keeps asking again</h3>
+<p>macOS ties the grant to the app's code signature. Release builds are signed with a stable Developer ID, so the grant survives updates. Builds you make yourself without a stable identity are signed <strong>ad hoc</strong>: every rebuild has a new signature and macOS forgets the grant. Build with <code>make install</code> after <code>make dev-cert</code> (a local signing identity), or sign with your Apple Development certificate. <code>mtctl doctor</code> warns about ad-hoc builds.</p>
+<p>To start over, remove the stale entry and grant again:</p>
+<pre><code class="language-sh">tccutil reset Accessibility com.magictouch.app</code></pre>
+<h3 id="mtctl---execute-says-the-terminal-lacks-accessibility"><code>mtctl --execute</code> says the terminal lacks Accessibility</h3>
+<p>macOS attributes events posted by <code>mtctl</code> to the app that runs it: Terminal, iTerm, VS Code and so on. That app needs its own Accessibility grant (granting Magic Touch does not cover it). <code>mtctl doctor</code> names the app; <code>mtctl doctor --fix</code> walks through both grants.</p>
+<h2 id="conflicts-with-built-in-gestures">Conflicts with built-in gestures</h2>
+<h3 id="my-rule-clashes-with-a-macos-gesture">My rule clashes with a macOS gesture</h3>
+<p>macOS keeps running its own trackpad gestures (Look Up, Mission Control, swipe between spaces or pages, Notification Center, Launchpad, smart zoom…). If a rule uses the same finger count and motion, both fire. <code>mtctl validate</code> and <code>mtctl doctor</code> read your current trackpad settings and list every overlap:</p>
+<pre><code>⚠ rules[0] &quot;Middle Click&quot;: duplicates built-in &quot;Look up (tap with three fingers)&quot;. Turn it off in System Settings ▸ Trackpad ▸ Point &amp; Click</code></pre>
+<p>Fix it by turning the built-in gesture off in <strong>System Settings ▸ Trackpad</strong> (Magic Touch never changes those settings itself), or by changing the finger count, adding a zone, or moving the rule to a per-app profile.</p>
+<h3 id="does-magic-touch-block-scrolling-zooming-or-clicks-for-its-gestures">Does Magic Touch block scrolling, zooming or clicks for its gestures?</h3>
+<p>Yes, for gestures it claims. An event tap swallows the system scroll (including momentum), pinch/rotate gesture events and, when tap to click is on, the click a 1- or 2-finger tap rule would otherwise make, so a 2-finger slide in a zone changes the volume without also scrolling the page. Gestures no rule claims pass through untouched. <code>mtctl doctor</code> shows the event tap state and counts any events that leaked through. Swipes and gestures handled by the Dock (Mission Control, Spaces) cannot be swallowed; turn those off in System Settings instead.</p>
+<h3 id="a-3-finger-rule-doesnt-work-at-all">A 3-finger rule doesn't work at all</h3>
+<p>If <strong>Three-finger drag</strong> (Accessibility ▸ Pointer Control ▸ Trackpad Options) is on, macOS turns 3-finger movement into drags. <code>mtctl validate</code> reports it.</p>
+<h2 id="launch-at-login">Launch at Login</h2>
+<p>Use <strong>Launch at Login</strong> in the menu. Magic Touch registers itself with macOS; if macOS asks for approval, the menu offers <strong>Approve Launch at Login in System Settings…</strong> (<strong>General ▸ Login Items</strong>). <code>mtctl doctor</code> shows the state: on, off, waiting for approval, or unavailable. Unavailable means the app runs from the disk image or from a translocated copy: move it to <code>/Applications</code> and open it from there.</p>
+<h2 id="updates">Updates</h2>
+<p>The app checks for updates automatically with Sparkle once a day (turn that off with <code>defaults write com.magictouch.app SUEnableAutomaticChecks -bool false</code>) and offers <strong>Check for Updates…</strong> in the menu. Copies you build yourself (<code>make install</code>) carry no update key, so they don't update themselves; run <code>make install</code> again instead. Updates are signed with an EdDSA key and the app is notarized by Apple. If you installed with Homebrew, <code>brew upgrade</code> works too. The update feed is <a href="https://neriat.github.io/magic-touch/appcast.xml"><code>appcast.xml</code></a>. Sparkle sends no system profile.</p>
+<h2 id="pausing-and-scripting">Pausing and scripting</h2>
+<p><code>magictouch://toggle</code>, <code>magictouch://pause?minutes=30</code>, <code>magictouch://resume</code> and <code>magictouch://reload</code> control the running app from Shortcuts, scripts or <code>open</code>. Only one copy of the app runs at a time.</p>
+<h2 id="where-are-my-files">Where are my files?</h2>
+<table>
+<thead><tr><th>File</th><th>Path</th></tr></thead>
+<tbody>
+<tr><td>Config</td><td><code>~/Library/Application Support/MagicTouch/config.json</code></td></tr>
+<tr><td>Config backups</td><td>next to the config</td></tr>
+<tr><td>App status (for <code>mtctl</code>)</td><td><code>~/Library/Application Support/MagicTouch/status.json</code></td></tr>
+<tr><td>Activity log</td><td><code>~/Library/Logs/MagicTouch/magictouch.log</code></td></tr>
+<tr><td>Preferences</td><td><code>~/Library/Preferences/com.magictouch.app.plist</code></td></tr>
+</tbody></table>
+<h2 id="reporting-a-bug">Reporting a bug</h2>
+<p>Run <code>mtctl doctor --export ~/Desktop/magictouch-diagnostics.zip</code> and, if a gesture misbehaves, record it with <code>mtctl dump --record gesture.mtrec --duration 10</code>. Attach both to a <a href="https://github.com/neriat/magic-touch/issues/new/choose">GitHub issue</a>.</p>
+<h2 id="uninstall">Uninstall</h2>
+<p>Quit Magic Touch, turn off Launch at Login if you enabled it, and delete <code>/Applications/Magic Touch.app</code>. To remove your settings too:</p>
+<pre><code class="language-sh">rm -rf ~/Library/Application\ Support/MagicTouch ~/Library/Logs/MagicTouch
+defaults delete com.magictouch.app
+tccutil reset Accessibility com.magictouch.app</code></pre>
+<p>With Homebrew, <code>brew uninstall --zap --cask magic-touch</code> does the same.</p>
+</main>
+<footer>Magic Touch · MIT License · <a href="https://github.com/neriat/magic-touch">GitHub</a></footer>
+</body>
+</html>

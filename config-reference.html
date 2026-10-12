@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration reference — Magic Touch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav><a class="brand" href="index.html">Magic Touch</a><a href="getting-started.html">Getting started</a><a href="config-reference.html" class="current">Config reference</a><a href="mtctl.html">mtctl</a><a href="faq.html">FAQ</a></nav></header>
+<main>
+<h1 id="configuration-reference">Configuration reference</h1>
+<p><em>Generated from <a href="schema/v1.json"><code>schema/v1.json</code></a> (<code>Schema/magictouch-config.schema.json</code>). Do not edit by hand.</em></p>
+<p>The config file is ~/Library/Application Support/MagicTouch/config.json, written by hand (docs/06). IDs are optional; zones and profiles are referenced by name.</p>
+<p>Point <code>&quot;$schema&quot;</code> at <code>https://neriat.github.io/magic-touch/schema/v1.json</code> so editors autocomplete and check the file. Run <code>mtctl validate</code> to check a file, including conflicts with built-in trackpad gestures. For a commented example of every gesture and action, see <a href="https://github.com/neriat/magic-touch/blob/main/config.example.jsonc"><code>config.example.jsonc</code></a>.</p>
+<h2 id="top-level">Top level</h2>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>$schema</code></td><td>string</td><td></td><td></td></tr>
+<tr><td><code>schemaVersion</code></td><td><code>1</code></td><td>yes</td><td></td></tr>
+<tr><td><code>settings</code></td><td><a href="#def-settings">settings</a></td><td></td><td></td></tr>
+<tr><td><code>zones</code></td><td>array of <a href="#def-zone">zone</a></td><td></td><td></td></tr>
+<tr><td><code>profiles</code></td><td>array of <a href="#def-profile">profile</a></td><td></td><td></td></tr>
+<tr><td><code>rules</code></td><td>array of <a href="#def-rule">rule</a></td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h2 id="definitions">Definitions</h2>
+<p>Jump to: <a href="#def-rule">rule</a> · <a href="#def-trigger">trigger</a> · <a href="#def-gesture">gesture</a> · <a href="#def-action">action</a> · <a href="#def-systemCommand">systemCommand</a> · <a href="#def-zone">zone</a> · <a href="#def-profile">profile</a> · <a href="#def-settings">settings</a> · <a href="#def-thresholds">thresholds</a> · <a href="#def-adjustTarget">adjustTarget</a> · <a href="#def-direction">direction</a> · <a href="#def-edge">edge</a> · <a href="#def-modifier">modifier</a> · <a href="#def-modifiers">modifiers</a> · <a href="#def-mouseButton">mouseButton</a> · <a href="#def-rect">rect</a> · <a href="#def-systemKey">systemKey</a> · <a href="#def-uuid">uuid</a> · <a href="#def-windowCommand">windowCommand</a> · <a href="#def-zonePreset">zonePreset</a></p>
+<a id="def-rule"></a>
+<h3 id="rule">rule</h3>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td><a href="#def-uuid">uuid</a></td><td></td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td>min length 1</td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>dryRun</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>profile</code></td><td>string</td><td></td><td>A profile name; defaults to "Default".</td></tr>
+<tr><td><code>profileID</code></td><td><a href="#def-uuid">uuid</a></td><td></td><td></td></tr>
+<tr><td><code>priority</code></td><td>integer</td><td></td><td>≥ -10, ≤ 10</td></tr>
+<tr><td><code>cooldownMs</code></td><td>integer</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>trigger</code></td><td><a href="#def-trigger">trigger</a></td><td>yes</td><td></td></tr>
+<tr><td><code>action</code></td><td><a href="#def-action">action</a></td><td>yes</td><td></td></tr>
+<tr><td><code>feedback</code></td><td>object (below)</td><td></td><td></td></tr>
+<tr><td><code>icon</code></td><td>string</td><td></td><td></td></tr>
+<tr><td><code>notes</code></td><td>string</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="feedback"><code>feedback</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>hud</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>haptic</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>sound</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-trigger"></a>
+<h3 id="trigger">trigger</h3>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>fingers</code></td><td>integer</td><td>yes</td><td>≥ 1, ≤ 5</td></tr>
+<tr><td><code>zone</code></td><td>string or null</td><td></td><td>A zone name, a preset key or name, or "Whole Pad".</td></tr>
+<tr><td><code>zoneID</code></td><td><a href="#def-uuid">uuid</a> or null</td><td></td><td></td></tr>
+<tr><td><code>zoneMode</code></td><td><code>&quot;start&quot;</code> | <code>&quot;stay&quot;</code> | <code>&quot;centroid&quot;</code></td><td></td><td></td></tr>
+<tr><td><code>gesture</code></td><td><a href="#def-gesture">gesture</a></td><td>yes</td><td></td></tr>
+<tr><td><code>thresholds</code></td><td><a href="#def-thresholds">thresholds</a></td><td></td><td></td></tr>
+<tr><td><code>claimEarly</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-gesture"></a>
+<h3 id="gesture">gesture</h3>
+<p>A gesture object, or just its type for gestures without parameters ("tap").</p>
+<p>One of these plain values: <code>&quot;tap&quot;</code>, <code>&quot;doubleTap&quot;</code>, <code>&quot;longPress&quot;</code>.</p>
+<p>Objects are told apart by <code>type</code>: <code>tap</code>, <code>doubleTap</code>, <code>longPress</code>, <code>swipe</code>, <code>edgeSwipe</code>, <code>slide</code>, <code>pinch</code>, <code>rotate</code>, <code>tipTap</code>.</p>
+<h4 id="tap"><code>tap</code></h4>
+<p><code>{&quot;type&quot;: &quot;tap&quot;}</code> — no other keys.</p>
+<h4 id="doubletap"><code>doubleTap</code></h4>
+<p><code>{&quot;type&quot;: &quot;doubleTap&quot;}</code> — no other keys.</p>
+<h4 id="longpress"><code>longPress</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;longPress&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>repeatIntervalMs</code></td><td>integer</td><td></td><td>≥ 50</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="swipe"><code>swipe</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;swipe&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>direction</code></td><td><a href="#def-direction">direction</a></td><td>yes</td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="edgeswipe"><code>edgeSwipe</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;edgeSwipe&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>edge</code></td><td><a href="#def-edge">edge</a></td><td>yes</td><td></td></tr>
+<tr><td><code>direction</code></td><td><a href="#def-direction">direction</a></td><td>yes</td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="slide"><code>slide</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;slide&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>axis</code></td><td><code>&quot;vertical&quot;</code> | <code>&quot;horizontal&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>invert</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="pinch"><code>pinch</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;pinch&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>direction</code></td><td><code>&quot;in&quot;</code> | <code>&quot;out&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>continuous</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="rotate"><code>rotate</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;rotate&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>direction</code></td><td><code>&quot;cw&quot;</code> | <code>&quot;ccw&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>continuous</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="tiptap"><code>tipTap</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;tipTap&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>side</code></td><td><code>&quot;left&quot;</code> | <code>&quot;right&quot;</code></td><td>yes</td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-action"></a>
+<h3 id="action">action</h3>
+<p>What happens (docs/05). "none" may be written as a plain string.</p>
+<p>One of these plain values: <code>&quot;none&quot;</code>.</p>
+<p>Objects are told apart by <code>type</code>: <code>none</code>, <code>mouseClick</code>, <code>keyShortcut</code>, <code>systemKey</code>, <code>adjust</code>, <code>stepped</code>, <code>system</code>, <code>openApp</code>, <code>openURL</code>, <code>openFile</code>, <code>shortcut</code>, <code>appleScript</code>, <code>shell</code>, <code>window</code>, <code>sequence</code>.</p>
+<h4 id="none"><code>none</code></h4>
+<p><code>{&quot;type&quot;: &quot;none&quot;}</code> — no other keys.</p>
+<h4 id="mouseclick"><code>mouseClick</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;mouseClick&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>button</code></td><td><a href="#def-mouseButton">mouseButton</a></td><td>yes</td><td></td></tr>
+<tr><td><code>count</code></td><td>integer</td><td></td><td>≥ 1, ≤ 3</td></tr>
+<tr><td><code>modifiers</code></td><td><a href="#def-modifiers">modifiers</a></td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="keyshortcut"><code>keyShortcut</code></h4>
+<p>Use "keys": "cmd+shift+t", or keyCode with modifiers.</p>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;keyShortcut&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>keys</code></td><td>string</td><td></td><td></td></tr>
+<tr><td><code>keyCode</code></td><td>integer</td><td></td><td>≥ 0, ≤ 127</td></tr>
+<tr><td><code>modifiers</code></td><td><a href="#def-modifiers">modifiers</a></td><td></td><td></td></tr>
+<tr><td><code>display</code></td><td>string</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="systemkey"><code>systemKey</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;systemKey&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>key</code></td><td><a href="#def-systemKey">systemKey</a></td><td>yes</td><td></td></tr>
+<tr><td><code>fine</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="adjust"><code>adjust</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;adjust&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>target</code></td><td><a href="#def-adjustTarget">adjustTarget</a></td><td>yes</td><td></td></tr>
+<tr><td><code>fine</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>invert</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="stepped"><code>stepped</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;stepped&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>increase</code></td><td><a href="#def-action">action</a></td><td>yes</td><td></td></tr>
+<tr><td><code>decrease</code></td><td><a href="#def-action">action</a></td><td>yes</td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="system"><code>system</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;system&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>command</code></td><td><a href="#def-systemCommand">systemCommand</a></td><td>yes</td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="openapp"><code>openApp</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;openApp&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>bundleID</code></td><td>string</td><td>yes</td><td>min length 1</td></tr>
+<tr><td><code>toggle</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="openurl"><code>openURL</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;openURL&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>min length 1</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="openfile"><code>openFile</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;openFile&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>path</code></td><td>string</td><td>yes</td><td>min length 1</td></tr>
+<tr><td><code>withAppBundleID</code></td><td>string</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="shortcut"><code>shortcut</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;shortcut&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td>min length 1</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="applescript"><code>appleScript</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;appleScript&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>source</code></td><td>string</td><td>yes</td><td>min length 1</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="shell"><code>shell</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;shell&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>command</code></td><td>string</td><td>yes</td><td>min length 1</td></tr>
+<tr><td><code>shell</code></td><td>string</td><td></td><td></td></tr>
+<tr><td><code>timeoutSec</code></td><td>integer</td><td></td><td>≥ 1</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="window"><code>window</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;window&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>command</code></td><td><a href="#def-windowCommand">windowCommand</a></td><td>yes</td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="sequence"><code>sequence</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;sequence&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>steps</code></td><td>array of <a href="#def-action">action</a></td><td>yes</td><td></td></tr>
+<tr><td><code>delayMs</code></td><td>integer</td><td></td><td>≥ 0</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-systemCommand"></a>
+<h3 id="systemcommand">systemCommand</h3>
+<p>One of these plain values: <code>&quot;missionControl&quot;</code>, <code>&quot;appExpose&quot;</code>, <code>&quot;showDesktop&quot;</code>, <code>&quot;launchpad&quot;</code>, <code>&quot;notificationCenter&quot;</code>, <code>&quot;spotlight&quot;</code>, <code>&quot;nextSpace&quot;</code>, <code>&quot;previousSpace&quot;</code>, <code>&quot;lockScreen&quot;</code>, <code>&quot;sleepDisplay&quot;</code>, <code>&quot;dictation&quot;</code>, <code>&quot;siri&quot;</code>, <code>&quot;forceQuitDialog&quot;</code>.</p>
+<p>Objects are told apart by <code>type</code>: <code>switchToSpace</code>, <code>screenshot</code>.</p>
+<h4 id="switchtospace"><code>switchToSpace</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;switchToSpace&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>space</code></td><td>integer</td><td>yes</td><td>≥ 1, ≤ 9</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="screenshot"><code>screenshot</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td><code>&quot;screenshot&quot;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>kind</code></td><td><code>&quot;interactive&quot;</code> | <code>&quot;selection&quot;</code> | <code>&quot;fullScreen&quot;</code></td><td>yes</td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-zone"></a>
+<h3 id="zone">zone</h3>
+<p>A zone, or the key of a preset such as "rightEdge". A zone named like a preset may omit its rect.</p>
+<p>One of these plain values: <a href="#def-zonePreset">zonePreset</a>.</p>
+<h4 id="object-form">Object form</h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td><a href="#def-uuid">uuid</a></td><td></td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td></td><td>min length 1</td></tr>
+<tr><td><code>rect</code></td><td><a href="#def-rect">rect</a></td><td></td><td></td></tr>
+<tr><td><code>color</code></td><td>string</td><td></td><td>pattern <code>^#[0-9A-Fa-f]{6}$</code></td></tr>
+<tr><td><code>builtInPreset</code></td><td><a href="#def-zonePreset">zonePreset</a></td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-profile"></a>
+<h3 id="profile">profile</h3>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td><a href="#def-uuid">uuid</a></td><td></td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td>min length 1</td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>scope</code></td><td>object (below) or object (below) or object (below)</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-settings"></a>
+<h3 id="settings">settings</h3>
+<p>App-wide settings. Every key is optional and defaults (docs/06 §2).</p>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>thresholds</code></td><td><a href="#def-thresholds">thresholds</a></td><td></td><td></td></tr>
+<tr><td><code>launchAtLogin</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>showMenuBarIcon</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>showDockIcon</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>hud</code></td><td>object (below)</td><td></td><td></td></tr>
+<tr><td><code>haptics</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>sound</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>palmRejection</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>ignoreAfterTypingMs</code></td><td>integer</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>disabledDeviceIDs</code></td><td>array of integer</td><td></td><td></td></tr>
+<tr><td><code>globalDryRun</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>pauseShortcutName</code></td><td>string</td><td></td><td></td></tr>
+<tr><td><code>logLevel</code></td><td><code>&quot;debug&quot;</code> | <code>&quot;info&quot;</code> | <code>&quot;notice&quot;</code> | <code>&quot;error&quot;</code></td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<h4 id="hud"><code>hud</code></h4>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>enabled</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>position</code></td><td><code>&quot;bottom&quot;</code> | <code>&quot;top&quot;</code> | <code>&quot;nearCursor&quot;</code></td><td></td><td></td></tr>
+<tr><td><code>size</code></td><td><code>&quot;small&quot;</code> | <code>&quot;regular&quot;</code> | <code>&quot;large&quot;</code></td><td></td><td></td></tr>
+<tr><td><code>showDryRun</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>showErrors</code></td><td>boolean</td><td></td><td></td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-thresholds"></a>
+<h3 id="thresholds">thresholds</h3>
+<p>Recognition thresholds (docs/04 §5.1). Distances are fractions of the pad's shorter side; times are seconds.</p>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>settleTime</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>tapMaxDuration</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>tapMaxMovement</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>doubleTapInterval</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>longPressDuration</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>swipeMinDistance</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>swipeMaxDuration</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>swipeDirectionRatio</code></td><td>number</td><td></td><td>≥ 1</td></tr>
+<tr><td><code>swipeFireMode</code></td><td><code>&quot;onThreshold&quot;</code> | <code>&quot;onLift&quot;</code></td><td></td><td></td></tr>
+<tr><td><code>slideActivation</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>slideStep</code></td><td>number</td><td></td><td>&gt; 0</td></tr>
+<tr><td><code>slideAcceleration</code></td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>pinchMinScale</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>rotateMinAngleDeg</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>edgeWidth</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>palmSizeThreshold</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>palmAxisThreshold</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+<tr><td><code>edgeIgnoreMargin</code></td><td>number</td><td></td><td>≥ 0</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-adjustTarget"></a>
+<h3 id="adjusttarget">adjustTarget</h3>
+<p>Type: <code>&quot;volume&quot;</code> | <code>&quot;brightness&quot;</code> | <code>&quot;keyboardBacklight&quot;</code> | <code>&quot;scrollVertical&quot;</code> | <code>&quot;scrollHorizontal&quot;</code> | <code>&quot;zoom&quot;</code> | <code>&quot;tabs&quot;</code> | <code>&quot;spaces&quot;</code>.</p>
+<a id="def-direction"></a>
+<h3 id="direction">direction</h3>
+<p>Type: <code>&quot;up&quot;</code> | <code>&quot;down&quot;</code> | <code>&quot;left&quot;</code> | <code>&quot;right&quot;</code> | <code>&quot;upLeft&quot;</code> | <code>&quot;upRight&quot;</code> | <code>&quot;downLeft&quot;</code> | <code>&quot;downRight&quot;</code>.</p>
+<a id="def-edge"></a>
+<h3 id="edge">edge</h3>
+<p>Type: <code>&quot;left&quot;</code> | <code>&quot;right&quot;</code> | <code>&quot;top&quot;</code> | <code>&quot;bottom&quot;</code>.</p>
+<a id="def-modifier"></a>
+<h3 id="modifier">modifier</h3>
+<p>Type: <code>&quot;cmd&quot;</code> | <code>&quot;opt&quot;</code> | <code>&quot;ctrl&quot;</code> | <code>&quot;shift&quot;</code> | <code>&quot;fn&quot;</code>.</p>
+<a id="def-modifiers"></a>
+<h3 id="modifiers">modifiers</h3>
+<p>Type: array of <a href="#def-modifier">modifier</a>.</p>
+<a id="def-mouseButton"></a>
+<h3 id="mousebutton">mouseButton</h3>
+<p>Type: <code>&quot;left&quot;</code> | <code>&quot;right&quot;</code> | <code>&quot;middle&quot;</code> | <code>&quot;back&quot;</code> | <code>&quot;forward&quot;</code>.</p>
+<a id="def-rect"></a>
+<h3 id="rect">rect</h3>
+<p>Normalized rectangle, origin bottom-left, at least 0.05 × 0.05.</p>
+<table>
+<thead><tr><th>Key</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>x</code></td><td>number</td><td>yes</td><td>≥ 0, ≤ 1</td></tr>
+<tr><td><code>y</code></td><td>number</td><td>yes</td><td>≥ 0, ≤ 1</td></tr>
+<tr><td><code>width</code></td><td>number</td><td>yes</td><td>≥ 0.05, ≤ 1</td></tr>
+<tr><td><code>height</code></td><td>number</td><td>yes</td><td>≥ 0.05, ≤ 1</td></tr>
+</tbody></table>
+<p>No other keys are allowed.</p>
+<a id="def-systemKey"></a>
+<h3 id="systemkey-2">systemKey</h3>
+<p>Type: <code>&quot;volumeUp&quot;</code> | <code>&quot;volumeDown&quot;</code> | <code>&quot;mute&quot;</code> | <code>&quot;brightnessUp&quot;</code> | <code>&quot;brightnessDown&quot;</code> | <code>&quot;keyboardBacklightUp&quot;</code> | <code>&quot;keyboardBacklightDown&quot;</code> | <code>&quot;playPause&quot;</code> | <code>&quot;next&quot;</code> | <code>&quot;previous&quot;</code> | <code>&quot;fastForward&quot;</code> | <code>&quot;rewind&quot;</code>.</p>
+<a id="def-uuid"></a>
+<h3 id="uuid">uuid</h3>
+<p>Type: string (pattern <code>^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$</code>).</p>
+<a id="def-windowCommand"></a>
+<h3 id="windowcommand">windowCommand</h3>
+<p>Type: <code>&quot;leftHalf&quot;</code> | <code>&quot;rightHalf&quot;</code> | <code>&quot;topHalf&quot;</code> | <code>&quot;bottomHalf&quot;</code> | <code>&quot;maximize&quot;</code> | <code>&quot;center&quot;</code> | <code>&quot;restore&quot;</code> | <code>&quot;minimize&quot;</code> | <code>&quot;close&quot;</code> | <code>&quot;fullscreenToggle&quot;</code> | <code>&quot;nextDisplay&quot;</code>.</p>
+<a id="def-zonePreset"></a>
+<h3 id="zonepreset">zonePreset</h3>
+<p>Type: <code>&quot;leftEdge&quot;</code> | <code>&quot;rightEdge&quot;</code> | <code>&quot;topEdge&quot;</code> | <code>&quot;bottomEdge&quot;</code> | <code>&quot;topLeft&quot;</code> | <code>&quot;topRight&quot;</code> | <code>&quot;bottomLeft&quot;</code> | <code>&quot;bottomRight&quot;</code> | <code>&quot;leftHalf&quot;</code> | <code>&quot;rightHalf&quot;</code> | <code>&quot;center&quot;</code>.</p>
+</main>
+<footer>Magic Touch · MIT License · <a href="https://github.com/neriat/magic-touch">GitHub</a></footer>
+</body>
+</html>
