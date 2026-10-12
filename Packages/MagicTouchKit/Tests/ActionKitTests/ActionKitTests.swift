@@ -95,7 +95,8 @@ struct Rig {
             .mouse(button: .middle, down: true, clickState: 1, modifiers: []),
             .mouse(button: .middle, down: false, clickState: 1, modifiers: []),
         ])
-    #expect(rig.poster.events.map(\.description) == ["otherMouseDown button=2 click=1", "otherMouseUp button=2 click=1"])
+    #expect(
+        rig.poster.events.map(\.description) == ["otherMouseDown button=2 click=1", "otherMouseUp button=2 click=1"])
 }
 
 @Test @MainActor func doubleClickWithModifiersSetsClickStateAndFlags() async {
@@ -127,7 +128,10 @@ struct Rig {
 @Test @MainActor func systemKeyPostsNXEvents() async {
     let rig = Rig()
     _ = await rig.dispatcher.run(.systemKey(key: .volumeUp, fine: true))
-    #expect(rig.poster.events == [.systemKey(.volumeUp, down: true, fine: true), .systemKey(.volumeUp, down: false, fine: true)])
+    #expect(
+        rig.poster.events == [
+            .systemKey(.volumeUp, down: true, fine: true), .systemKey(.volumeUp, down: false, fine: true),
+        ])
     #expect(SyntheticEvent.nxKeyType(.volumeUp) == 0)
     #expect(SyntheticEvent.nxKeyType(.mute) == 7)
     #expect(SyntheticEvent.nxKeyType(.keyboardBacklightDown) == 22)
@@ -144,12 +148,14 @@ struct Rig {
     let rig = Rig()
     _ = await rig.dispatcher.run(
         .adjust(target: .volume, fine: false, invert: false), context: ActionContext(step: -2))
-    #expect(rig.poster.events == SyntheticEvent.systemKeyPress(.volumeDown) + SyntheticEvent.systemKeyPress(.volumeDown))
+    #expect(
+        rig.poster.events == SyntheticEvent.systemKeyPress(.volumeDown) + SyntheticEvent.systemKeyPress(.volumeDown))
     rig.poster.reset()
     _ = await rig.dispatcher.run(.adjust(target: .zoom, fine: false, invert: true), context: ActionContext(step: 1))
     #expect(rig.poster.events == SyntheticEvent.keyPress(27, modifiers: [.cmd]))
     rig.poster.reset()
-    _ = await rig.dispatcher.run(.adjust(target: .scrollVertical, fine: false, invert: false), context: ActionContext(step: 2))
+    _ = await rig.dispatcher.run(
+        .adjust(target: .scrollVertical, fine: false, invert: false), context: ActionContext(step: 2))
     #expect(rig.poster.events == [.scroll(vertical: 6, horizontal: 0)])
     _ = await rig.dispatcher.run(.adjust(target: .spaces, fine: false, invert: false))
     #expect(rig.system.commands == [.nextSpace])
@@ -205,7 +211,8 @@ struct Rig {
     let report = await rig.dispatcher.run(
         .sequence(
             steps: [
-                .keyShortcut(keyCode: 0, modifiers: [], display: ""), .shell(command: "fail", shell: "/bin/zsh", timeoutSec: 1),
+                .keyShortcut(keyCode: 0, modifiers: [], display: ""),
+                .shell(command: "fail", shell: "/bin/zsh", timeoutSec: 1),
                 .keyShortcut(keyCode: 1, modifiers: [], display: ""),
             ], delayMs: 0))
     #expect(rig.poster.events == SyntheticEvent.keyPress(0))
@@ -222,7 +229,8 @@ struct Rig {
     #expect(
         await rig.dispatcher.run(.mouseClick(button: .left, count: 1, modifiers: [])).result
             == .skipped(.missingPermission(.accessibility)))
-    #expect(await rig.dispatcher.run(.window(command: .maximize)).result == .skipped(.missingPermission(.accessibility)))
+    #expect(
+        await rig.dispatcher.run(.window(command: .maximize)).result == .skipped(.missingPermission(.accessibility)))
     #expect(await rig.dispatcher.run(.openApp(bundleID: "x", toggle: false)).result == .ok)
     #expect(rig.poster.events.isEmpty)
 }
@@ -230,7 +238,9 @@ struct Rig {
 @Test @MainActor func secureInputSkipsKeysButNotClicks() async {
     let rig = Rig()
     rig.permissions.isSecureInputEnabled = true
-    #expect(await rig.dispatcher.run(.keyShortcut(keyCode: 13, modifiers: [.cmd], display: "")).result == .skipped(.secureInput))
+    #expect(
+        await rig.dispatcher.run(.keyShortcut(keyCode: 13, modifiers: [.cmd], display: "")).result
+            == .skipped(.secureInput))
     #expect(await rig.dispatcher.run(.system(command: .nextSpace)).result == .skipped(.secureInput))
     #expect(await rig.dispatcher.run(.mouseClick(button: .middle, count: 1, modifiers: [])).result == .ok)
 }

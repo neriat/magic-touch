@@ -11,8 +11,10 @@ import ConfigModel
 ///   maximized frames of its screen, as JSON.
 /// - `probe frontmost`: the frontmost app's bundle ID.
 /// - `probe running BUNDLE_ID`: exit 0 when the app runs, 1 otherwise.
-/// - `probe quit BUNDLE_ID`: asks the app to quit and waits up to 5 s.
+/// - `probe quit BUNDLE_ID [--force]`: asks the app to quit and waits up to 5 s; with `--force`,
+///   then terminates it (for apps the e2e script launched itself).
 enum ProbeCommand {
+    // swiftlint:disable cyclomatic_complexity
     @MainActor
     static func run(_ arguments: [String]) async throws(CommandFailure) -> ExitCode {
         guard let what = arguments.first else { throw CommandFailure("probe needs window, frontmost, running or quit") }
@@ -37,6 +39,12 @@ enum ProbeCommand {
             for _ in 0..<50 where !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty {
                 try? await Task.sleep(for: .milliseconds(100))
             }
+            if parsed.has("force") {
+                for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
+                    app.forceTerminate()
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             let stillRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
             print(stillRunning ? "\(bundleID) still running" : "\(bundleID) quit")
             return stillRunning ? .commandError : .success
@@ -44,6 +52,7 @@ enum ProbeCommand {
             throw CommandFailure("unknown probe \"\(what)\"")
         }
     }
+    // swiftlint:enable cyclomatic_complexity
 
     @MainActor
     private static func window(bundleID: String?) throws(CommandFailure) -> ExitCode {

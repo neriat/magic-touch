@@ -14,6 +14,7 @@ extension MagicTouchRuntime {
 
     func apply(_ update: ConfigUpdate) {
         configError = update.error
+        if update.createdDefault { activity.write("CONFIG", "Created default config at \(options.configURL.path)") }
         if let error = update.error {
             let kept = update.snapshot != nil ? " — keeping the last valid rules" : ""
             activity.raise(

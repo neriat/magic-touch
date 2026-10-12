@@ -56,7 +56,9 @@ import TouchScript
     #expect(
         try GesturePhrase(parsing: "2-finger edge-swipe from right going left").motion
             == .edgeSwipe(edge: .right, direction: .left))
-    #expect(try GesturePhrase(parsing: "2-finger edge-swipe from bottom").motion == .edgeSwipe(edge: .bottom, direction: .up))
+    #expect(
+        try GesturePhrase(parsing: "2-finger edge-swipe from bottom").motion
+            == .edgeSwipe(edge: .bottom, direction: .up))
     #expect(try GesturePhrase(parsing: "2-finger slide up 25%").motion == .slide(.up, distance: 0.25))
 }
 
@@ -98,7 +100,9 @@ func badPhrasesFail(_ phrase: String) {
     #expect(options.zone == "Left Edge" && options.configPath == "x.json" && options.frontmost == "com.apple.Safari")
     #expect(options.jitter == 0.003 && options.staggerMs == 30 && options.device == .magicTrackpad)
     #expect(options.execute && options.json)
-    #expect(throws: CommandFailure.self) { try SimulateCommand.parse(["3-finger tap", "--at", "0.5,0.5", "--zone", "x"]) }
+    #expect(throws: CommandFailure.self) {
+        try SimulateCommand.parse(["3-finger tap", "--at", "0.5,0.5", "--zone", "x"])
+    }
     #expect(throws: CommandFailure.self) { try SimulateCommand.parse([]) }
 }
 
@@ -136,7 +140,8 @@ func badPhrasesFail(_ phrase: String) {
     let bad = folder.appending(path: "bad.json")
     try Data(#"{"schemaVersion": 1, "rules": []}"#.utf8).write(to: good)
     try Data(
-        #"{"schemaVersion": 1, "rules": [{"name": "X", "trigger": {"fingers": 9, "gesture": "tap"}, "action": "none"}]}"#
+        #"{"schemaVersion": 1, "rules": [{"name": "X", "trigger": {"fingers": 9, "gesture": "tap"}, "#
+            + #""action": "none"}]}"#
             .utf8
     ).write(to: bad)
     #expect(await MTCtl.run(["validate", good.path, "--json"]) == 0)

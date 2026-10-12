@@ -50,7 +50,9 @@ func badKeyShortcutsFail(_ text: String) {
            "action": {"type": "openApp", "bundleID": "com.apple.Terminal"}}
         ]}
         """
-    let loaded = try load(json.replacingOccurrences(of: #""gesture": "swipe up""#, with: #""gesture": {"type": "swipe", "direction": "up"}"#))
+    let loaded = try load(
+        json.replacingOccurrences(
+            of: #""gesture": "swipe up""#, with: #""gesture": {"type": "swipe", "direction": "up"}"#))
     #expect(loaded.errors.isEmpty)
     let rules = loaded.config.rules
     #expect(rules.count == 2)
@@ -108,10 +110,11 @@ func badKeyShortcutsFail(_ text: String) {
         ]}
         """
     let rules = try load(json).config.rules
-    #expect(rules.map(\.action) == [
-        .system(command: .missionControl), .system(command: .switchToSpace(2)),
-        .system(command: .screenshot(.selection)),
-    ])
+    #expect(
+        rules.map(\.action) == [
+            .system(command: .missionControl), .system(command: .switchToSpace(2)),
+            .system(command: .screenshot(.selection)),
+        ])
     #expect(rules[2].trigger.gesture == .pinch(direction: .inward, continuous: false))
 }
 
@@ -148,7 +151,8 @@ func badKeyShortcutsFail(_ text: String) {
 @Test func unknownKeysWarnAndUnknownTypesError() throws {
     let json = """
         {"schemaVersion": 1, "extra": 1, "rules": [
-          {"name": "A", "zome": "x", "trigger": {"fingers": 1, "gesture": {"type": "wiggle"}}, "action": {"type": "none"}},
+          {"name": "A", "zome": "x", "trigger": {"fingers": 1, "gesture": {"type": "wiggle"}},
+           "action": {"type": "none"}},
           {"name": "B", "trigger": {"fingers": 1, "gesture": {"type": "tap"}}, "action": {"type": "teleport"}}
         ]}
         """
@@ -161,7 +165,8 @@ func badKeyShortcutsFail(_ text: String) {
 }
 
 @Test func missingSettingsKeysDefault() throws {
-    let loaded = try load(#"{"schemaVersion": 1, "settings": {"haptics": false, "thresholds": {"tapMaxDuration": 0.25}}}"#)
+    let loaded = try load(
+        #"{"schemaVersion": 1, "settings": {"haptics": false, "thresholds": {"tapMaxDuration": 0.25}}}"#)
     #expect(loaded.config.settings.haptics == false)
     #expect(loaded.config.settings.thresholds.tapMaxDuration == 0.25)
     #expect(loaded.config.settings.thresholds.swipeMinDistance == Thresholds().swipeMinDistance)
@@ -188,7 +193,9 @@ func badKeyShortcutsFail(_ text: String) {
 @Test func starterPackIsValidAndReadable() throws {
     let data = try StarterPack.data()
     let text = String(bytes: data, encoding: .utf8) ?? ""
-    #expect(text.hasPrefix("{\n  \"$schema\": \"https://neriat.github.io/magic-touch/schema/v1.json\",\n  \"schemaVersion\": 1,"))
+    #expect(
+        text.hasPrefix(
+            "{\n  \"$schema\": \"https://neriat.github.io/magic-touch/schema/v1.json\",\n  \"schemaVersion\": 1,"))
     let loaded = try ConfigLoader.load(data: data)
     #expect(loaded.errors.isEmpty)
     #expect(loaded.warnings.isEmpty)

@@ -133,7 +133,6 @@ public final class MagicTouchRuntime {
             : nil
         let update = config.load(defaultData: defaultData)
         createdDefaultConfig = update.createdDefault
-        if update.createdDefault { activity.write("CONFIG", "Created default config at \(options.configURL.path)") }
 
         permissions.onChange = { [weak self] _ in self?.permissionsChanged() }
         permissionsChanged()

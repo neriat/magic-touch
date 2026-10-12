@@ -164,7 +164,8 @@ public final class ActivityLog {
         } else {
             issues.append(issue)
         }
-        write("ISSUE", issue.message + (issue.fixHint.map { ". Fix: \($0)" } ?? ""))
+        let message = issue.message.hasSuffix(".") ? String(issue.message.dropLast()) : issue.message
+        write("ISSUE", message + (issue.fixHint.map { ". Fix: \($0)" } ?? ""))
         return true
     }
 
