@@ -16,11 +16,11 @@ public enum RulePresentation {
         return ZoneLookup.zone(zoneID, in: zones)?.name ?? "?"
     }
 
-    /// A short glyph for a gesture: `tap`, `2×tap`, `hold`, `↑`, `⇥↑`, `↕`, `pinch in`, `↻`, `tip ←`.
+    /// A short glyph for a gesture: `tap`, `double-tap`, `hold`, `↑`, `⇥↑`, `↕`, `pinch in`, `↻`, `tip ←`.
     public static func glyph(_ gesture: Gesture) -> String {
         switch gesture {
         case .tap: "tap"
-        case .doubleTap: "2×tap"
+        case .doubleTap: "double-tap"
         case .longPress: "hold"
         case .swipe(let direction): direction.symbol
         case .edgeSwipe(let edge, let direction): "\(edgeGlyph(edge))\(direction.symbol)"

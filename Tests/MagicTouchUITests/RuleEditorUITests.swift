@@ -66,6 +66,12 @@ final class RuleEditorUITests: XCTestCase {
         let rule = try XCTUnwrap(rules().last)
         XCTAssertEqual(rule["name"] as? String, "4-finger swipe up → Mission Control", "The name follows the rule")
         keepScreenshot("3 edited rule", app)
+
+        // Test This Rule (⌘T) plays the gesture through the engine in dry run.
+        app.typeKey("t", modifierFlags: .command)
+        let result = app.descendants(matching: .any).matching(identifier: "testResult").firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "Test This Rule should show its outcome")
+        keepScreenshot("4 tested", app)
     }
 
     // MARK: Helpers
