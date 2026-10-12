@@ -5,7 +5,7 @@ import Foundation
 /// two places in the project where `print` is allowed.
 public enum MTCtl {
     /// The tool's version.
-    public static let version = "1.0.1"
+    public static let version = "1.1.0"
 
     /// The usage text.
     public static let usage = """
