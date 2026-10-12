@@ -16,6 +16,8 @@ import os
 final class AppCoordinator {
     /// The working product.
     let runtime: MagicTouchRuntime
+    /// Sparkle updates (docs/10 §6).
+    let updater: Updater
     /// True for 0.5 s after a rule fires (the menu-bar icon flashes).
     private(set) var isFlashing = false
     /// The login item's state (docs/09 §8).
@@ -39,6 +41,7 @@ final class AppCoordinator {
     init(arguments: [String] = CommandLine.arguments) {
         isUITest = arguments.contains("--uitest")
         requestsAccessibility = arguments.contains("--request-accessibility")
+        updater = Updater(enabled: !isUITest)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         if isUITest {
             let fake = FakeTouchSource.demo(loops: false, autoplay: false)

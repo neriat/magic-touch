@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: 6.0
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
-    MARKETING_VERSION: 0.1.0
+    MARKETING_VERSION: 1.0.0 # scripts/bump-version.sh; release.yml overrides it from the tag
     CURRENT_PROJECT_VERSION: 1
     MACOSX_DEPLOYMENT_TARGET: "26.0"
     ENABLE_HARDENED_RUNTIME: YES
@@ -61,7 +61,7 @@ targets:
     dependencies:
       - package: MagicTouchKit
         products: [MagicTouchKit]
-      - package: Sparkle # wired up in M8 (docs/10 §6)
+      - package: Sparkle # updates (docs/10 §6)
       - package: KeyboardShortcuts # used by the shortcut recorder from M4 (docs/07 §3.2)
   MagicTouchUITests:
     type: bundle.ui-testing

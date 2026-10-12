@@ -24,7 +24,9 @@
     "Reveal Config in Finder" : {},
     "Show Log" : {},
     "Show Log…" : {},
+    "This is a local build without an update signing key. Release builds from GitHub update themselves; to update a local build, run `make install` again." : {},
     "Until Tomorrow" : {},
+    "Updates are off for this copy" : {},
     "⚠ Issues (%lld)" : {}
   },
   "version" : "1.0"
