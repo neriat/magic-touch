@@ -1,9 +1,12 @@
 name: Release
 
 # docs/10 §6–§8. A `v*` tag builds, signs, notarizes and publishes Magic Touch:
-#   DMG → GitHub Release (notes from CHANGELOG.md + SHA-256) → appcast on gh-pages → Homebrew cask.
+#   DMG + mtctl tarball → GitHub Release (notes from CHANGELOG.md + SHA-256) → appcast on gh-pages →
+#   Homebrew cask.
 # Every step that needs a secret is skipped with a notice when that secret is missing; without
-# the Developer ID certificate the release is created as a draft holding an unsigned DMG.
+# the Developer ID certificate the release is created as a draft holding an unsigned DMG, with the
+# first-launch steps (scripts/release-install-notes.md) at the top of its notes. Re-running the job
+# for the same tag updates that release instead of failing.
 #
 # `dry-run` (workflow_dispatch, or a pull request that touches the release pipeline) builds an
 # unsigned, ad-hoc signed DMG and uploads it as an artifact. It needs no secrets.
@@ -76,7 +79,15 @@ jobs:
           echo "lipo -archs: $ARCHS"
           hdiutil detach build/mnt
           test "$ARCHS" = "arm64"
-          echo "::notice::Dry run: $(basename "$DMG") is ad-hoc signed and NOT FOR DISTRIBUTION (sha256 $(cat "$DMG.sha256"))"
+          echo "::notice::Dry run: $(basename "$DMG") is ad-hoc signed and NOT FOR DISTRIBUTION (sha256 $(cut -d' ' -f1 "$DMG.sha256"))"
+
+      - name: mtctl
+        run: |
+          swift build --package-path Packages/MagicTouchKit -c release --product mtctl
+          BIN="$(swift build --package-path Packages/MagicTouchKit -c release --show-bin-path)/mtctl"
+          test "$(lipo -archs "$BIN")" = "arm64"
+          "$BIN" --version
+          tar -czf build/release/mtctl-dry-run-arm64.tar.gz -C "$(dirname "$BIN")" mtctl
 
       - name: Upload the DMG
         uses: actions/upload-artifact@v4
@@ -85,6 +96,7 @@ jobs:
           path: |
             build/release/MagicTouch-*-unsigned.dmg
             build/release/MagicTouch-*-unsigned.dmg.sha256
+            build/release/mtctl-dry-run-arm64.tar.gz
           if-no-files-found: error
           retention-days: 14
 
@@ -181,24 +193,56 @@ jobs:
         run: |
           echo "::notice::Notarization skipped (needs the certificate and APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID, APPSTORE_API_KEY_P8)."
 
+      - name: mtctl
+        run: |
+          swift build --package-path Packages/MagicTouchKit -c release --product mtctl
+          BIN="$(swift build --package-path Packages/MagicTouchKit -c release --show-bin-path)/mtctl"
+          test "$(lipo -archs "$BIN")" = "arm64"
+          MTCTL="build/release/mtctl-$VERSION-arm64.tar.gz"
+          tar -czf "$MTCTL" -C "$(dirname "$BIN")" mtctl
+          (cd build/release && shasum -a 256 "$(basename "$MTCTL")") >"$MTCTL.sha256"
+          echo "MTCTL=$MTCTL" >>"$GITHUB_ENV"
+
       - name: GitHub Release
         run: |
           SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
           echo "SHA256=$SHA" >>"$GITHUB_ENV"
-          python3 scripts/build-docs.py --release-notes "$VERSION" >build/release/notes.md \
-            || echo "See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)." >build/release/notes.md
+          : >build/release/notes.md
+          if [[ "${NOTARIZED:-}" != true ]]; then
+            # Unsigned GitHub releases are the current distribution (docs/10 §10): lead with the
+            # first-launch steps an un-notarized app needs.
+            sed "s/@VERSION@/$VERSION/g" scripts/release-install-notes.md >>build/release/notes.md
+          fi
+          python3 scripts/build-docs.py --release-notes "$VERSION" >>build/release/notes.md \
+            || echo "See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)." >>build/release/notes.md
           {
             echo
             echo "**SHA-256** \`$(basename "$DMG")\`: \`$SHA\`"
-            if [[ "${NOTARIZED:-}" != true ]]; then
-              echo
-              echo "> ⚠ This DMG is not notarized; it is not for distribution."
-            fi
           } >>build/release/notes.md
-          FLAGS=()
-          [[ "${NOTARIZED:-}" != true ]] && FLAGS+=(--draft)
-          gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" --title "Magic Touch $VERSION" \
-            --notes-file build/release/notes.md --verify-tag "${FLAGS[@]}"
+
+          # Re-runs and transient API errors must not fail the release: create it once (no
+          # assets), then upload with --clobber, which replaces an asset a failed attempt left.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME exists; updating its notes and assets"
+            gh release edit "$GITHUB_REF_NAME" --notes-file build/release/notes.md
+          else
+            FLAGS=()
+            [[ "${NOTARIZED:-}" != true ]] && FLAGS+=(--draft)
+            gh release create "$GITHUB_REF_NAME" --title "Magic Touch $VERSION" \
+              --notes-file build/release/notes.md --verify-tag "${FLAGS[@]}"
+          fi
+          for attempt in 1 2 3; do
+            gh release upload "$GITHUB_REF_NAME" --clobber "$DMG" "$DMG.sha256" "$MTCTL" "$MTCTL.sha256" && break
+            [[ $attempt == 3 ]] && { echo "::error::asset upload failed 3 times"; exit 1; }
+            echo "::warning::asset upload attempt $attempt failed; retrying"
+            sleep $((attempt * 10))
+          done
+          # Check what landed rather than trusting the exit codes of a flaky upload.
+          ASSETS="$(gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name')"
+          for f in "$DMG" "$DMG.sha256" "$MTCTL" "$MTCTL.sha256"; do
+            grep -qxF "$(basename "$f")" <<<"$ASSETS" || { echo "::error::$(basename "$f") is missing from the release"; exit 1; }
+          done
+          echo "::notice::Release $GITHUB_REF_NAME has $(wc -l <<<"$ASSETS" | tr -d ' ') assets. Publish a draft with: gh release edit $GITHUB_REF_NAME --draft=false --latest"
 
       - name: Appcast
         if: env.HAVE_SPARKLE == 'true' && env.NOTARIZED == 'true'
