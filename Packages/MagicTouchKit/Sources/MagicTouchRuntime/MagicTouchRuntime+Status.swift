@@ -47,7 +47,8 @@ extension MagicTouchRuntime {
             version: RuntimeStatus.formatVersion, updatedAt: Date(),
             process: RuntimeStatus.Process(
                 pid: ProcessInfo.processInfo.processIdentifier, version: version, bundlePath: bundle.bundlePath,
-                signing: CodeSigningInfo.read(at: bundle.bundleURL), startedAt: startedAt),
+                signing: CodeSigningInfo.read(at: bundle.bundleURL), startedAt: startedAt,
+                debugBuild: Self.isDebugBuild),
             enabled: isEnabled, pausedUntil: pausedUntil, paused: isPaused, dryRun: isDryRun,
             permissions: [
                 "accessibility": permissions.accessibility.rawValue,
@@ -99,5 +100,16 @@ extension MagicTouchRuntime {
         } catch {
             logger.error("Could not write the status file: \(String(describing: error), privacy: .public)")
         }
+    }
+}
+
+extension MagicTouchRuntime {
+    /// Whether this is a Debug build.
+    nonisolated static var isDebugBuild: Bool {
+        #if DEBUG
+            true
+        #else
+            false
+        #endif
     }
 }
