@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-10-12
+
 ### Changed
 - **No duplicate HUD.** Rules whose action already makes macOS show its own HUD (volume, mute, brightness, keyboard backlight — such as the Volume Strip) no longer also show the Magic Touch toast. Set `"feedback": {"hud": true}` on a rule to bring it back.
 
