@@ -127,10 +127,14 @@ struct SessionTracker {
         spread /= Float(counted.count)
 
         var features = session.features
-        if ids != session.activeIDs {
-            // Re-base, so a finger landing or lifting does not make the centroid jump.
+        let rebased = ids != session.activeIDs
+        if rebased {
+            // Re-base, so a finger landing or lifting does not make the centroid, the scale or
+            // the rotation jump.
             session.translationBase = features.translation
             session.centroidBase = centroid * scale
+            session.scaleBase = features.scale
+            session.rotationBase = features.rotation
             features.startSpread = spread
             if session.activeIDs.isEmpty && session.countHistory.isEmpty { features.startCentroid = centroid }
             session.activeIDs = ids
@@ -138,8 +142,43 @@ struct SessionTracker {
         features.centroid = centroid
         features.translation = session.translationBase + (centroid * scale - session.centroidBase)
         features.spread = spread
+        if counted.count >= 2 && features.startSpread > 1e-5 {
+            features.scale = session.scaleBase * spread / features.startSpread
+        }
+        features.rotation += rotationDelta(counted: counted, centroid: centroid, session: &session, rebased: rebased)
         features.currentZoneHits = zoneHits
         session.features = features
+    }
+
+    /// The mean angle change (degrees, counter-clockwise positive) of the contacts around the
+    /// centroid since the previous frame, unwrapped. Zero when the contacts changed or fewer
+    /// than two are down.
+    private func rotationDelta(
+        counted: [TouchPoint], centroid: SIMD2<Float>, session: inout Session, rebased: Bool
+    ) -> Float {
+        guard counted.count >= 2 else {
+            session.lastAngles = [:]
+            return 0
+        }
+        let scale = session.scale
+        var angles: [Int32: Float] = [:]
+        angles.reserveCapacity(counted.count)
+        var sum: Float = 0
+        var samples = 0
+        for touch in counted {
+            let vector = (touch.position - centroid) * scale
+            guard length(vector) > 1e-4 else { continue }
+            let angle = atan2(vector.y, vector.x)
+            angles[touch.id] = angle
+            guard !rebased, let previous = session.lastAngles[touch.id] else { continue }
+            var delta = angle - previous
+            if delta > .pi { delta -= 2 * .pi }
+            if delta < -.pi { delta += 2 * .pi }
+            sum += delta
+            samples += 1
+        }
+        session.lastAngles = angles
+        return samples > 0 ? sum / Float(samples) * 180 / .pi : 0
     }
 
     /// Records a change of the raw count, so the settle window restarts.

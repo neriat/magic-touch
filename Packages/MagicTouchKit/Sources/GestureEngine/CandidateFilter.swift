@@ -52,8 +52,10 @@ extension EngineCore {
         let count = session.fingerCount
         for index in device.candidates.indices where device.candidates[index].isActive {
             let rule = ruleSet.rules[device.candidates[index].ruleIndex]
-            guard !rule.kind.isTapFamily, rule.fingers != count else { continue }
+            guard !rule.kind.isTapFamily, rule.selectionFingers != count else { continue }
             if count < previousCount && device.candidates[index].recognizer.toleratesLift { continue }
+            // A tip-tap survives its tapping finger landing and lifting.
+            if case .tipTap = rule.kind, count == rule.fingers { continue }
             fail(
                 &device, candidate: index, .fingerCountChanged(from: previousCount, to: count),
                 at: session.lastFrameTime)
@@ -117,7 +119,7 @@ extension EngineCore {
         if session.ignored { return .ignoredAfterTyping }
         let rule = ruleSet.rules[ruleIndex]
         let count = tapFamily ? session.maxFingerCount : session.fingerCount
-        if rule.fingers != count { return .fingers(expected: rule.fingers, actual: count) }
+        if rule.selectionFingers != count { return .fingers(expected: rule.selectionFingers, actual: count) }
         if case .edgeSwipe(let edge, _) = rule.kind {
             let atEdge = EdgeSwipeRecognizer.isAtEdge(session, edge: edge, width: rule.thresholds.edgeWidth)
             return atEdge ? nil : .notAtEdge(edge)
@@ -144,7 +146,7 @@ extension EngineCore {
         for (index, rule) in ruleSet.rules.enumerated() where !selected.contains(index) {
             let reason =
                 exclusion(ruleIndex: index, session: session, tapFamily: rule.kind.isTapFamily)
-                ?? .fingers(expected: rule.fingers, actual: session.fingerCount)
+                ?? .fingers(expected: rule.selectionFingers, actual: session.fingerCount)
             excluded.append(ExcludedRule(id: rule.id, ruleName: rule.name, reason: reason))
         }
         device.excluded = excluded

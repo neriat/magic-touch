@@ -16,6 +16,10 @@ extension MagicTouchRuntime {
         statusTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
+                if let counters = self.suppressor?.counters, counters != self.lastCounters {
+                    self.lastCounters = counters
+                    self.statusDirty = true
+                }
                 if self.statusDirty { self.writeStatusNow() }
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -53,9 +57,25 @@ extension MagicTouchRuntime {
                 path: options.configURL.path, rules: loaded?.totalRules ?? 0, active: ruleSet.rules.count,
                 skipped: (loaded?.skippedRules.count ?? 0) + ruleSet.invalid.count, error: configError?.description,
                 loadedAt: snapshot?.loadedAt),
-            issues: activity.issues, eventTap: RuntimeStatus.EventTap(state: "notStarted (arrives in M4)"),
-            suppression: RuntimeStatus.Suppression(leaked: 0, swallowed: 0),
+            issues: activity.issues, eventTap: eventTapStatus(),
+            suppression: suppressionStatus(),
             recentTriggers: Array(activity.recent.prefix(20)))
+    }
+
+    func eventTapStatus() -> RuntimeStatus.EventTap {
+        guard let suppressor else {
+            return RuntimeStatus.EventTap(state: "off (mtctl and tests run without the tap)")
+        }
+        let counters = suppressor.counters
+        return RuntimeStatus.EventTap(
+            state: suppressor.state.description, reenabled: counters.reenabled, debugSimulation: debugSimulation)
+    }
+
+    func suppressionStatus() -> RuntimeStatus.Suppression {
+        let counters = suppressor?.counters ?? EventSuppressor.Counters()
+        return RuntimeStatus.Suppression(
+            leaked: counters.leaked, swallowed: counters.swallowed, scroll: counters.scroll,
+            momentum: counters.momentum, gestures: counters.gestures, clicks: counters.clicks)
     }
 
     func writeStatusNow() {

@@ -35,6 +35,7 @@ extension MagicTouchRuntime {
     }
 
     func permissionsChanged() {
+        if started { startSuppressorIfPossible() }
         guard options.reportsPermissionIssues else { return }
         if permissions.isAccessibilityGranted {
             if activity.clear("permission.accessibility") { activity.write("STATE", "Accessibility granted") }

@@ -7,6 +7,8 @@ public struct ObservedEvent: Sendable, Hashable, Codable {
     public var type: String
     /// Whether it carries the Magic Touch marker.
     public var marked: Bool
+    /// Whether it carries the test marker (`mtctl probe scroll`).
+    public var test: Bool = false
     /// Whether the watcher dropped it (swallow mode).
     public var swallowed: Bool
     /// The key code of key events.
@@ -21,6 +23,8 @@ public struct ObservedEvent: Sendable, Hashable, Codable {
     public var systemKey: Int?
     /// Whether a system key event is a press (`true`) or release.
     public var systemKeyDown: Bool?
+    /// The vertical delta of scroll events (lines or pixels).
+    public var scrollDY: Int?
 
     /// One line for `mtctl watch-events`, such as `otherMouseDown button=2 click=1 [MTCH] swallowed`.
     public var line: String {
@@ -29,15 +33,18 @@ public struct ObservedEvent: Sendable, Hashable, Codable {
         if let button { parts.append("button=\(button)") }
         if let clickState { parts.append("click=\(clickState)") }
         if let systemKey { parts.append("nxKey=\(systemKey) \(systemKeyDown == true ? "down" : "up")") }
+        if let scrollDY { parts.append("dy=\(scrollDY)") }
         if !modifiers.isEmpty { parts.append("flags=\(modifiers.joined(separator: "+"))") }
         if marked { parts.append("[MTCH]") }
+        if test { parts.append("[TEST]") }
         if swallowed { parts.append("swallowed") }
         return parts.joined(separator: " ")
     }
 }
 
 /// An event tap for `mtctl watch-events` (docs/13 §2): it reports the events Magic Touch posts
-/// (found by their marker) and, with `swallow`, drops them so they never reach any app.
+/// (found by their marker) and, with `swallow`, drops them so they never reach any app. Events
+/// with the test marker (`mtctl probe scroll`) are reported and swallowed the same way.
 ///
 /// The tap sits at the session level, so every event posted to the HID tap passes through it
 /// before an app sees it. It runs on the main run loop. Creating it needs Accessibility.
@@ -49,6 +56,7 @@ public final class EventTapWatcher: @unchecked Sendable {
     }
 
     private let marker: Int64
+    private let testMarker: Int64?
     private let all: Bool
     private let swallow: Bool
     private let handler: @Sendable (ObservedEvent) -> Void
@@ -59,11 +67,16 @@ public final class EventTapWatcher: @unchecked Sendable {
     ///
     /// - Parameters:
     ///   - marker: The `eventSourceUserData` value of Magic Touch's events.
+    ///   - testMarker: The value of the suppression test's scroll events, treated like marked ones.
     ///   - all: Report every event, not only marked ones.
     ///   - swallow: Drop marked events (they are reported, then never delivered).
     ///   - handler: Called on the main thread for each reported event.
-    public init(marker: Int64, all: Bool, swallow: Bool, handler: @escaping @Sendable (ObservedEvent) -> Void) {
+    public init(
+        marker: Int64, testMarker: Int64? = nil, all: Bool, swallow: Bool,
+        handler: @escaping @Sendable (ObservedEvent) -> Void
+    ) {
         self.marker = marker
+        self.testMarker = testMarker
         self.all = all
         self.swallow = swallow
         self.handler = handler
@@ -115,10 +128,14 @@ public final class EventTapWatcher: @unchecked Sendable {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
-        let marked = event.getIntegerValueField(.eventSourceUserData) == marker
-        guard marked || all else { return Unmanaged.passUnretained(event) }
-        let drop = marked && swallow
-        handler(Self.describe(type: type, event: event, marked: marked, swallowed: drop))
+        let userData = event.getIntegerValueField(.eventSourceUserData)
+        let marked = userData == marker
+        let test = testMarker.map { userData == $0 } ?? false
+        guard marked || test || all else { return Unmanaged.passUnretained(event) }
+        let drop = (marked || test) && swallow
+        var observed = Self.describe(type: type, event: event, marked: marked, swallowed: drop)
+        observed.test = test
+        handler(observed)
         return drop ? nil : Unmanaged.passUnretained(event)
     }
 
@@ -131,6 +148,8 @@ public final class EventTapWatcher: @unchecked Sendable {
         case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
             observed.button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
             observed.clickState = Int(event.getIntegerValueField(.mouseEventClickState))
+        case .scrollWheel:
+            observed.scrollDY = Int(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
         default:
             if type.rawValue == 14, let nsEvent = NSEvent(cgEvent: event), nsEvent.subtype.rawValue == 8 {
                 observed.systemKey = (nsEvent.data1 & 0xFFFF_0000) >> 16

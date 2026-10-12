@@ -13,13 +13,19 @@ import ConfigModel
 /// - `probe running BUNDLE_ID`: exit 0 when the app runs, 1 otherwise.
 /// - `probe quit BUNDLE_ID [--force]`: asks the app to quit and waits up to 5 s; with `--force`,
 ///   then terminates it (for apps the e2e script launched itself).
+/// - `probe scroll [--count 5] [--dy 1] [--interval 50ms]`: posts tiny pixel scroll events that
+///   carry ``MagicTouchTestMarker`` (not Magic Touch's marker), for the suppression test. Run it
+///   only while `watch-events --swallow` is live, which drops them before any app.
 enum ProbeCommand {
     // swiftlint:disable cyclomatic_complexity
     @MainActor
     static func run(_ arguments: [String]) async throws(CommandFailure) -> ExitCode {
-        guard let what = arguments.first else { throw CommandFailure("probe needs window, frontmost, running or quit") }
+        guard let what = arguments.first else {
+            throw CommandFailure("probe needs window, frontmost, running, quit or scroll")
+        }
         let parsed = try ParsedArguments.parse(
-            Array(arguments.dropFirst()), flags: ["force"], options: ["app"], maxPositionals: 1)
+            Array(arguments.dropFirst()), flags: ["force"], options: ["app", "count", "dy", "interval"],
+            maxPositionals: 1)
         switch what {
         case "window":
             return try window(bundleID: parsed.value("app"))
@@ -48,9 +54,40 @@ enum ProbeCommand {
             let stillRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
             print(stillRunning ? "\(bundleID) still running" : "\(bundleID) quit")
             return stillRunning ? .commandError : .success
+        case "scroll":
+            return try await scroll(parsed)
         default:
             throw CommandFailure("unknown probe \"\(what)\"")
         }
+    }
+
+    /// Posts `count` pixel scroll events of `dy` with the test marker.
+    @MainActor
+    private static func scroll(_ parsed: ParsedArguments) async throws(CommandFailure) -> ExitCode {
+        guard AXIsProcessTrusted() else {
+            throw CommandFailure(TerminalApp.accessibilityHint(), code: .missingPermission)
+        }
+        let count = Int(parsed.value("count") ?? "5") ?? 5
+        let delta = Int32(parsed.value("dy") ?? "1") ?? 1
+        guard (1...50).contains(count), (-5...5).contains(delta) else {
+            throw CommandFailure("--count must be 1–50 and --dy −5…5 (tiny scrolls only)")
+        }
+        let interval =
+            try parsed.value("interval").map { (text: String) throws(CommandFailure) in
+                try ParsedArguments.duration(text)
+            } ?? 0.05
+        guard let source = CGEventSource(stateID: .hidSystemState) else {
+            throw CommandFailure("could not create an event source")
+        }
+        source.userData = MagicTouchTestMarker
+        for index in 0..<count {
+            if index > 0 { try? await Task.sleep(for: .seconds(interval)) }
+            CGEvent(
+                scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)?
+                .post(tap: .cghidEventTap)
+        }
+        print("posted \(count) test scroll event(s) dy=\(delta)")
+        return .success
     }
     // swiftlint:enable cyclomatic_complexity
 

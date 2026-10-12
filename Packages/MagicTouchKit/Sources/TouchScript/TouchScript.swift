@@ -1,3 +1,4 @@
+import Foundation
 import GestureEngine
 import TouchCore
 
@@ -151,6 +152,47 @@ public struct TouchScript: Sendable {
         for _ in 0..<steps {
             for index in script.contacts.indices where selected.contains(index) && !script.contacts[index].isHover {
                 script.contacts[index].position += step
+                script.contacts[index].moved = true
+            }
+            script.emit(advance: true)
+        }
+        return script
+    }
+
+    /// Spreads every finger away from (factor > 1) or toward (factor < 1) their centroid until
+    /// the spread is `factor` times what it was, over `seconds` (a pinch).
+    public func scale(by factor: Double, over seconds: Double) -> TouchScript {
+        transform(over: seconds) { offset, fraction in offset * (1 + (factor - 1) * fraction) }
+    }
+
+    /// Turns every finger around their centroid by `degrees` (counter-clockwise positive, on the
+    /// device's true geometry), over `seconds`.
+    public func rotate(by degrees: Double, over seconds: Double) -> TouchScript {
+        transform(over: seconds) { offset, fraction in
+            let angle = degrees * fraction * .pi / 180
+            return SIMD2(
+                offset.x * cos(angle) - offset.y * sin(angle), offset.x * sin(angle) + offset.y * cos(angle))
+        }
+    }
+
+    /// Moves the fingers so that, at each step, each one's offset from the start centroid (in
+    /// short-axis units) is `body(startOffset, fraction)`.
+    private func transform(
+        over seconds: Double, _ body: (SIMD2<Double>, Double) -> SIMD2<Double>
+    ) -> TouchScript {
+        var script = self
+        let steps = max(1, script.frameCount(seconds))
+        let indices = script.contacts.indices.filter { !script.contacts[$0].isHover }
+        guard !indices.isEmpty else { return script }
+        let aspect = Double(device.traits.aspectRatio)
+        let scale = aspect >= 1 ? SIMD2(aspect, 1) : SIMD2(1, 1 / aspect)
+        let centroid =
+            indices.map { script.contacts[$0].position }.reduce(SIMD2<Double>.zero, +) / Double(indices.count)
+        let offsets = indices.map { (script.contacts[$0].position - centroid) * scale }
+        for step in 1...steps {
+            let fraction = Double(step) / Double(steps)
+            for (offset, index) in zip(offsets, indices) {
+                script.contacts[index].position = centroid + body(offset, fraction) / scale
                 script.contacts[index].moved = true
             }
             script.emit(advance: true)

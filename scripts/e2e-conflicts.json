@@ -1,0 +1,51 @@
+{
+  "$schema": "https://neriat.github.io/magic-touch/schema/v1.json",
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "name": "Tap A",
+      "trigger": { "fingers": 3, "gesture": { "type": "tap" } },
+      "action": { "type": "none" }
+    },
+    {
+      "name": "Tap B",
+      "trigger": { "fingers": 3, "gesture": { "type": "tap" } },
+      "action": { "type": "none" }
+    },
+    {
+      "name": "Strip Swipe",
+      "trigger": { "fingers": 2, "zone": "Right Edge", "gesture": { "type": "swipe", "direction": "up" } },
+      "action": { "type": "none" }
+    },
+    {
+      "name": "Strip Slide",
+      "trigger": { "fingers": 2, "zone": "Right Edge", "gesture": { "type": "slide", "axis": "vertical" } },
+      "action": { "type": "none" }
+    },
+    {
+      "name": "Corner Tap",
+      "trigger": { "fingers": 3, "zone": "Top-Right Corner", "gesture": { "type": "tap" } },
+      "action": { "type": "none" }
+    },
+    {
+      "name": "Corner Double-Tap",
+      "trigger": { "fingers": 3, "zone": "Top-Right Corner", "gesture": { "type": "doubleTap" } },
+      "action": { "type": "none" }
+    },
+    {
+      "name": "Four Up",
+      "trigger": { "fingers": 4, "gesture": { "type": "swipe", "direction": "up" } },
+      "action": { "type": "none" }
+    },
+    {
+      "name": "Pad Swipe",
+      "trigger": { "fingers": 2, "gesture": { "type": "swipe", "direction": "left" } },
+      "action": { "type": "none" }
+    },
+    {
+      "name": "Pad Hold",
+      "trigger": { "fingers": 1, "gesture": { "type": "longPress" } },
+      "action": { "type": "none" }
+    }
+  ]
+}

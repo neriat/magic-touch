@@ -13,6 +13,23 @@ public enum GestureKind: Sendable, Hashable {
     case swipe(Direction)
     /// Edge-swipe.
     case edgeSwipe(Edge, Direction)
+    /// Slide along an axis (continuous).
+    case slide(Axis, invert: Bool)
+    /// Pinch, discrete or continuous.
+    case pinch(PinchDirection, continuous: Bool)
+    /// Rotate, discrete or continuous.
+    case rotate(RotateDirection, continuous: Bool)
+    /// Tip-tap: fingers rest, one more taps beside them.
+    case tipTap(Side)
+
+    /// Whether the gesture steps (began, steps, ended) instead of firing once.
+    public var isContinuous: Bool {
+        switch self {
+        case .slide: true
+        case .pinch(_, let continuous), .rotate(_, let continuous): continuous
+        default: false
+        }
+    }
 
     /// Tap-family gestures compare the trigger's fingers against the maximum count at lift
     /// (docs/04 §4).
@@ -30,6 +47,9 @@ public enum GestureKind: Sendable, Hashable {
         case .edgeSwipe: 20
         case .longPress: 15
         case .swipe(let direction): direction.isDiagonal ? 12 : 10
+        case .tipTap: 25
+        case .pinch, .rotate: 8
+        case .slide: 5
         case .tap: 1
         }
     }
@@ -58,6 +78,13 @@ public struct CompiledRule: Sendable, Identifiable {
 
     /// The trigger's finger count.
     public var fingers: Int { rule.trigger.fingers }
+
+    /// The settled count at which the rule becomes a candidate: the trigger's fingers, or for a
+    /// tip-tap the resting (anchor) fingers, one fewer.
+    public var selectionFingers: Int {
+        if case .tipTap = kind { return fingers - 1 }
+        return fingers
+    }
 }
 
 /// A rule that the engine skips, and why.
@@ -117,7 +144,7 @@ public struct CompiledRuleSet: Sendable {
             }
         }
         var byFingers = Array(repeating: [Int](), count: 6)
-        for (index, rule) in rules.enumerated() { byFingers[rule.fingers].append(index) }
+        for (index, rule) in rules.enumerated() { byFingers[rule.selectionFingers].append(index) }
 
         self.rules = rules
         self.invalid = invalid
@@ -148,6 +175,9 @@ public struct CompiledRuleSet: Sendable {
         guard let kind = kind(of: trigger.gesture) else {
             return .failure(CompileError(message: "\(trigger.gesture.typeName) is not supported yet"))
         }
+        if case .tipTap = kind, trigger.fingers < 2 {
+            return .failure(CompileError(message: "a tip-tap needs at least 2 fingers (the resting ones plus the tap)"))
+        }
         let zone = index.map { zones[$0] }
         var area = zone?.rect.area ?? 1
         if case .edgeSwipe = kind { area = 1 }  // edge-swipe ignores the zone
@@ -170,7 +200,11 @@ public struct CompiledRuleSet: Sendable {
         case .longPress(let repeatIntervalMs): .longPress(repeatInterval: repeatIntervalMs.map { Double($0) / 1000 })
         case .swipe(let direction): .swipe(direction)
         case .edgeSwipe(let edge, let direction): .edgeSwipe(edge, direction)
-        case .slide, .pinch, .rotate, .tipTap, .unsupported: nil  // TODO(M5): continuous and tip-tap recognizers
+        case .slide(let axis, let invert): .slide(axis, invert: invert)
+        case .pinch(let direction, let continuous): .pinch(direction, continuous: continuous)
+        case .rotate(let direction, let continuous): .rotate(direction, continuous: continuous)
+        case .tipTap(let side): .tipTap(side)
+        case .unsupported: nil
         }
     }
 }

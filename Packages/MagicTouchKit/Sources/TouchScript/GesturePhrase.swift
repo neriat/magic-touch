@@ -19,6 +19,12 @@ public struct GesturePhrase: Sendable, Hashable {
         case edgeSwipe(edge: Edge, direction: Direction)
         /// Moves `distance` (normalized) along a direction over 400 ms.
         case slide(Direction, distance: Double)
+        /// The spread changes by ±40% over 300 ms.
+        case pinch(PinchDirection)
+        /// The fingers turn by `degrees` around their centroid over 300 ms.
+        case rotate(RotateDirection, degrees: Double)
+        /// `fingers − 1` fingers rest; after 150 ms one more taps beside them for 80 ms.
+        case tipTap(Side)
     }
 
     /// Options that change how the frames are generated.
@@ -29,12 +35,17 @@ public struct GesturePhrase: Sendable, Hashable {
         public var staggerMs: Double
         /// The device preset.
         public var device: TouchScript.Device
+        /// Extra time the fingers rest after landing, before they move (milliseconds).
+        public var holdMs: Double
 
         /// Creates options.
-        public init(jitter: Double = 0, staggerMs: Double = 0, device: TouchScript.Device = .builtIn16) {
+        public init(
+            jitter: Double = 0, staggerMs: Double = 0, device: TouchScript.Device = .builtIn16, holdMs: Double = 0
+        ) {
             self.jitter = jitter
             self.staggerMs = staggerMs
             self.device = device
+            self.holdMs = holdMs
         }
     }
 
@@ -63,6 +74,16 @@ public struct GesturePhrase: Sendable, Hashable {
     public static let slideDuration = 0.40
     /// The distance between neighbouring fingers.
     public static let fingerSpacing = 0.05
+    /// The distance between neighbouring fingers for pinch and rotate.
+    public static let pinchSpacing = 0.15
+    /// How much a pinch changes the spread.
+    public static let pinchChange = 0.40
+    /// How long a pinch or a rotation takes.
+    public static let pinchDuration = 0.30
+    /// How long the anchor rests before a tip-tap.
+    public static let tipTapRest = 0.15
+    /// How far beside the anchor a tip-tap lands (normalized x).
+    public static let tipTapOffset = 0.15
 
     /// Creates a phrase.
     public init(fingers: Int, motion: Motion) {
@@ -76,14 +97,18 @@ public struct GesturePhrase: Sendable, Hashable {
     /// - `4-finger swipe up` (`down`, `left`, `right`, `up-left`, `up-right`, `down-left`, `down-right`)
     /// - `2-finger edge-swipe from right going left` (the direction defaults to away from the edge)
     /// - `2-finger slide up 25%`
+    /// - `2-finger pinch in` / `pinch out`, `2-finger rotate cw 45` / `rotate ccw 30`
+    /// - `tip-tap right`, `3-finger tip-tap left` (the count includes the resting fingers)
     ///
-    /// Pinch, rotate and tip-tap phrases are recognized but rejected until their recognizers
-    /// exist (M4).
+    /// Pinch, rotate and tip-tap phrases may leave out the count; it defaults to 2.
     public init(parsing phrase: String) throws(ParseError) {
         var words = phrase.lowercased()
             .replacingOccurrences(of: "-finger", with: " finger")
             .split(whereSeparator: { $0 == " " || $0 == "\t" })
             .map(String.init)
+        if let first = words.first, Int(first) == nil, ["pinch", "rotate", "tip-tap", "tiptap"].contains(first) {
+            words.insert("2", at: 0)
+        }
         guard let first = words.first, let count = Int(first) else {
             throw ParseError(description: "a phrase starts with the finger count, such as \"3-finger tap\"")
         }
@@ -96,98 +121,11 @@ public struct GesturePhrase: Sendable, Hashable {
         words.removeFirst()
         fingers = count
         motion = try Self.motion(verb: verb, rest: words)
-    }
-
-    // swiftlint:disable:next cyclomatic_complexity
-    private static func motion(verb: String, rest: [String]) throws(ParseError) -> Motion {
-        switch verb {
-        case "tap":
-            try expectEnd(rest, after: verb)
-            return .tap
-        case "double-tap", "doubletap", "double":
-            let remaining = verb == "double" && rest.first == "tap" ? Array(rest.dropFirst()) : rest
-            try expectEnd(remaining, after: "double-tap")
-            return .doubleTap
-        case "long-press", "longpress", "long":
-            let remaining = verb == "long" && rest.first == "press" ? Array(rest.dropFirst()) : rest
-            try expectEnd(remaining, after: "long-press")
-            return .longPress
-        case "swipe":
-            guard let word = rest.first, let direction = direction(word) else {
-                throw ParseError(description: "swipe needs a direction: up, down, left, right, up-left, …")
-            }
-            try expectEnd(Array(rest.dropFirst()), after: "swipe \(word)")
-            return .swipe(direction)
-        case "edge-swipe", "edgeswipe":
-            return try edgeSwipe(rest)
-        case "slide":
-            guard let word = rest.first, let direction = direction(word), !direction.isDiagonal else {
-                throw ParseError(description: "slide needs a direction: up, down, left or right")
-            }
-            var distance = 0.25
-            if rest.count > 1 {
-                let text = rest[1].hasSuffix("%") ? String(rest[1].dropLast()) : rest[1]
-                guard let percent = Double(text), percent > 0, percent <= 100 else {
-                    throw ParseError(description: "slide distance must be a percentage such as 25%")
-                }
-                distance = percent / 100
-                try expectEnd(Array(rest.dropFirst(2)), after: "slide")
-            }
-            return .slide(direction, distance: distance)
-        case "pinch", "rotate", "tip-tap", "tiptap":
-            throw ParseError(description: "\(verb) gestures arrive in M4; this build can't simulate them yet")
-        default:
-            throw ParseError(
-                description: "unknown gesture \"\(verb)\"; use tap, double-tap, long-press, swipe, edge-swipe or slide")
+        if case .tipTap = motion, count < 2 {
+            throw ParseError(description: "a tip-tap needs at least 2 fingers (the resting ones plus the tap)")
         }
-    }
-
-    private static func edgeSwipe(_ rest: [String]) throws(ParseError) -> Motion {
-        var words = rest
-        if words.first == "from" { words.removeFirst() }
-        guard let edgeWord = words.first, let edge = Edge(rawValue: edgeWord) else {
-            throw ParseError(description: "edge-swipe needs an edge: from left, right, top or bottom")
-        }
-        words.removeFirst()
-        if words.first == "edge" { words.removeFirst() }
-        var direction: Direction
-        switch edge {
-        case .left: direction = .right
-        case .right: direction = .left
-        case .top: direction = .down
-        case .bottom: direction = .up
-        }
-        if let word = words.first {
-            if word == "going" || word == "to" || word == "toward" { words.removeFirst() }
-            guard let name = words.first, let parsed = Self.direction(name) else {
-                throw ParseError(description: "edge-swipe direction must be up, down, left, right or a diagonal")
-            }
-            direction = parsed
-            words.removeFirst()
-        }
-        try expectEnd(words, after: "edge-swipe")
-        return .edgeSwipe(edge: edge, direction: direction)
-    }
-
-    private static func expectEnd(_ words: [String], after: String) throws(ParseError) {
-        guard words.isEmpty else {
-            throw ParseError(description: "unexpected \"\(words.joined(separator: " "))\" after \"\(after)\"")
-        }
-    }
-
-    /// Parses a direction word such as `up`, `up-left` or `upleft`.
-    public static func direction(_ word: String) -> Direction? {
-        switch word.replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "") {
-        case "up": .up
-        case "down": .down
-        case "left": .left
-        case "right": .right
-        case "upleft": .upLeft
-        case "upright": .upRight
-        case "downleft": .downLeft
-        case "downright": .downRight
-        default: nil
-        }
+        if case .pinch = motion, count < 2 { throw ParseError(description: "a pinch needs at least 2 fingers") }
+        if case .rotate = motion, count < 2 { throw ParseError(description: "a rotation needs at least 2 fingers") }
     }
 
     /// The unit vector of a direction (normalized pad coordinates, y up).
@@ -201,9 +139,15 @@ public struct GesturePhrase: Sendable, Hashable {
     /// The finger positions for a start centroid. Edge-swipes from the left or right stack the
     /// fingers vertically inside the edge band; everything else lays them out in a row.
     public func startPoints(centroid: (Double, Double), device: TouchScript.Device = .builtIn16) -> [(Double, Double)] {
-        let spacing = Self.fingerSpacing
-        let offset = Double(fingers - 1) / 2
-        let offsets = (0..<fingers).map { (Double($0) - offset) * spacing }
+        var spacing = Self.fingerSpacing
+        var count = fingers
+        switch motion {
+        case .pinch, .rotate: spacing = Self.pinchSpacing
+        case .tipTap: count = fingers - 1  // the resting fingers; the tap lands later
+        default: break
+        }
+        let offset = Double(count - 1) / 2
+        let offsets = (0..<count).map { (Double($0) - offset) * spacing }
         if case .edgeSwipe(let edge, _) = motion {
             // Inside the default 5% band (short-axis units) on any device aspect ratio.
             let inset = 0.012
@@ -224,7 +168,8 @@ public struct GesturePhrase: Sendable, Hashable {
         let points = startPoints(centroid: start, device: options.device)
         func land(_ script: TouchScript) -> TouchScript {
             let staggered = options.staggerMs > 0 ? script.stagger(ms: options.staggerMs) : script
-            return staggered.down(at: points)
+            let landed = staggered.down(at: points)
+            return options.holdMs > 0 ? landed.wait(options.holdMs / 1000) : landed
         }
         switch motion {
         case .tap:
@@ -242,6 +187,19 @@ public struct GesturePhrase: Sendable, Hashable {
             let unit = Self.vector(direction)
             return land(script).wait(0.05).move(by: (unit.0 * distance, unit.1 * distance), over: Self.slideDuration)
                 .up()
+        case .pinch(let direction):
+            let factor = direction == .outward ? 1 + Self.pinchChange : 1 - Self.pinchChange
+            return land(script).wait(0.05).scale(by: factor, over: Self.pinchDuration).up()
+        case .rotate(let direction, let degrees):
+            let signed = direction == .counterClockwise ? degrees : -degrees
+            return land(script).wait(0.05).rotate(by: signed, over: Self.pinchDuration).up()
+        case .tipTap(let side):
+            let xs = points.map(\.0)
+            let anchorX = xs.reduce(0, +) / Double(xs.count)
+            let reach = (xs.max() ?? anchorX) - anchorX + Self.tipTapOffset
+            let x = side == .left ? anchorX - reach : anchorX + reach
+            return land(script).wait(Self.tipTapRest).down(at: [(x, start.1)])
+                .wait(max(0, Self.tapDuration - script.frameInterval)).lift(count: 1).wait(0.1).up()
         }
     }
 
@@ -257,6 +215,10 @@ public struct GesturePhrase: Sendable, Hashable {
             return "\(prefix) edge-swipe from \(edge.rawValue) going \(direction.rawValue)"
         case .slide(let direction, let distance):
             return "\(prefix) slide \(direction.rawValue) \(Int((distance * 100).rounded()))%"
+        case .pinch(let direction): return "\(prefix) pinch \(direction.rawValue)"
+        case .rotate(let direction, let degrees):
+            return "\(prefix) rotate \(direction.rawValue) \(Int(degrees.rounded()))"
+        case .tipTap(let side): return "\(prefix) tip-tap \(side.rawValue)"
         }
     }
 }

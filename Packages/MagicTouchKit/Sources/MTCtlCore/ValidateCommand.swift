@@ -14,9 +14,13 @@ struct ConfigCheck {
 
     var errorCount: Int { issues.filter { $0.severity == .error }.count + (fatal == nil ? 0 : 1) }
     var warningCount: Int { issues.filter { $0.severity == .warning }.count }
+    var infoCount: Int { issues.filter { $0.severity == .info }.count }
 
-    /// Loads and checks the file at `url`. Throws when the file does not exist.
-    static func run(url: URL) throws(CommandFailure) -> ConfigCheck {
+    /// Loads and checks the file at `url` against the current built-in gesture settings.
+    /// Throws when the file does not exist.
+    static func run(url: URL, systemGestures: [SystemGesture] = SystemGestureReader.read()) throws(CommandFailure)
+        -> ConfigCheck
+    {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw CommandFailure("\(url.path) does not exist (create it with mtctl init)")
         }
@@ -31,51 +35,28 @@ struct ConfigCheck {
             let loaded = try ConfigLoader.load(
                 data: data, environment: ValidationEnvironment(appExists: { LiveWorkspace.isInstalled($0) }))
             check.loaded = loaded
-            check.issues = loaded.issues + engineIssues(loaded) + conflictIssues(loaded)
+            check.issues = loaded.issues + engineIssues(loaded) + conflictIssues(loaded, systemGestures: systemGestures)
         } catch {
             check.fatal = error
         }
         return check
     }
 
-    /// Rules the engine cannot run in this build (gesture types that arrive later).
+    /// Rules the engine cannot run in this build.
     static func engineIssues(_ loaded: LoadedConfig) -> [ConfigIssue] {
         let compiled = CompiledRuleSet(config: loaded.config)
         return compiled.invalid.map { invalid in
             let path = loaded.rulePaths[invalid.id] ?? "rules"
-            let message =
-                invalid.message.contains("not supported yet")
-                ? "\(invalid.message) — the rule is skipped until its recognizer ships (M4)" : invalid.message
-            return ConfigIssue.warning(path, rule: invalid.name, field: "trigger.gesture", message)
+            return ConfigIssue.warning(path, rule: invalid.name, field: "trigger", invalid.message)
         }
     }
 
-    /// Enabled rules that duplicate an enabled built-in gesture (docs/09 §4). The full analysis
-    /// arrives with `ConflictAnalyzer` in M4.
-    static func conflictIssues(_ loaded: LoadedConfig) -> [ConfigIssue] {
-        let system = SystemGestureReader.read().filter(\.enabled)
-        var issues: [ConfigIssue] = []
-        for rule in loaded.config.rules where rule.enabled {
-            for gesture in system
-            where gesture.fingers == rule.trigger.fingers && matches(gesture, rule.trigger.gesture) {
-                let settings = "System Settings ▸ Trackpad"
-                issues.append(
-                    .warning(
-                        loaded.rulePaths[rule.id] ?? "rules", rule: rule.name,
-                        "duplicates built-in \"\(gesture.title)\". Turn it off in \(settings)"
-                            + (gesture.suppressible ? "" : " (Magic Touch can't suppress it)")))
-            }
-        }
-        return issues
-    }
-
-    private static func matches(_ system: SystemGesture, _ gesture: Gesture) -> Bool {
-        switch (system.gestureKind, gesture) {
-        case ("tap", .tap): true
-        case ("swipeVertical", .swipe(let direction)): direction == .up || direction == .down
-        case ("swipeHorizontal", .swipe(let direction)): direction == .left || direction == .right
-        case ("drag", .swipe), ("drag", .slide): true
-        default: false
+    /// The `ConflictAnalyzer` findings (docs/04 §9) against the built-in gestures (docs/09 §4).
+    static func conflictIssues(_ loaded: LoadedConfig, systemGestures: [SystemGesture]) -> [ConfigIssue] {
+        ConflictAnalyzer.analyze(loaded.config, systemGestures: systemGestures).map { conflict in
+            ConfigIssue(
+                severity: conflict.severity, path: loaded.rulePaths[conflict.ruleID] ?? "rules",
+                ruleName: conflict.ruleName, message: conflict.message)
         }
     }
 }
@@ -114,16 +95,18 @@ enum ValidateCommand {
         let valid = loaded?.config.rules.count ?? 0
         let errors = check.errorCount
         let warnings = check.warningCount
+        let notes = check.infoCount
         if json {
             Console.json([
                 "summary": true, "valid": errors == 0, "rules": loaded?.totalRules ?? 0, "validRules": valid,
-                "errors": errors, "warnings": warnings, "path": url.path,
+                "errors": errors, "warnings": warnings, "notes": notes, "path": url.path,
             ])
         } else {
             let mark = errors == 0 ? "✔" : "✘"
             print(
                 "\(mark) \(valid) rule\(valid == 1 ? "" : "s") valid, \(errors) error\(errors == 1 ? "" : "s"), "
-                    + "\(warnings) warning\(warnings == 1 ? "" : "s")")
+                    + "\(warnings) warning\(warnings == 1 ? "" : "s")"
+                    + (notes > 0 ? ", \(notes) note\(notes == 1 ? "" : "s")" : ""))
         }
         return errors == 0 ? .success : .configInvalid
     }
@@ -138,13 +121,15 @@ enum InitCommand {
             throw CommandFailure("\(url.path) already exists; pass --force to replace it")
         }
         do {
-            let data = try StarterPack.data(
-                system: .init(threeFingerTapLookUp: SystemGestureReader.threeFingerTapLookUp))
-            try ConfigStore.atomicWrite(data, to: url)
+            let starter = StarterPack.build(system: SystemGestureReader.read())
+            try ConfigStore.atomicWrite(try ConfigWriter.encode(starter.config), to: url)
+            print("✔ wrote the Starter Pack to \(url.path)")
+            for decision in starter.decisions {
+                print("  ⚠ \"\(decision.ruleName)\" written disabled: \(decision.reason)")
+            }
         } catch {
             throw CommandFailure("could not write \(url.path): \(error)")
         }
-        print("✔ wrote the Starter Pack to \(url.path)")
         return .success
     }
 }

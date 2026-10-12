@@ -56,8 +56,8 @@ XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration $(
 	-destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) \
 	$(SIGN_FLAGS) $(XCODEBUILD_FLAGS)
 
-.PHONY: bootstrap generate resolve build unlock-dev-cert test test-package test-ui lint format run dump dmg clean \
-	dev-cert grant e2e mtctl
+.PHONY: bootstrap generate project resolve build unlock-dev-cert test test-package test-ui lint format run dump dmg \
+	clean dev-cert grant e2e mtctl
 
 bootstrap: ## Install the developer tools from the Brewfile
 	brew bundle --file=Brewfile
@@ -67,14 +67,19 @@ generate: ## Generate MagicTouch.xcodeproj from project.yml
 	mkdir -p "$(dir $(PROJECT_RESOLVED))"
 	cp $(RESOLVED) "$(PROJECT_RESOLVED)"
 
-$(PROJECT): project.yml
-	$(MAKE) generate
+# Regenerate the project before every build. `--use-cache` makes this a no-op unless project.yml
+# or the set of files under App/ and Tests/ changed, so a checkout whose generated project
+# predates new source files (for example App/Windows/… from M3) still builds.
+project:
+	xcodegen generate --use-cache --quiet
+	mkdir -p "$(dir $(PROJECT_RESOLVED))"
+	@cmp -s $(RESOLVED) "$(PROJECT_RESOLVED)" || cp $(RESOLVED) "$(PROJECT_RESOLVED)"
 
-resolve: $(PROJECT) ## Re-resolve the app's remote packages and save Config/Package.resolved
+resolve: project ## Re-resolve the app's remote packages and save Config/Package.resolved
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED_DATA) -resolvePackageDependencies
 	cp "$(PROJECT_RESOLVED)" $(RESOLVED)
 
-build: $(PROJECT) unlock-dev-cert ## Build the app (Debug)
+build: project unlock-dev-cert ## Build the app (Debug)
 	@echo "Signing: $(SIGN)"
 	$(XCODEBUILD) build
 
@@ -100,7 +105,7 @@ test: test-package test-ui ## Run the package tests, then the UI smoke tests
 test-package: ## Run the MagicTouchKit unit tests
 	swift test --package-path $(PACKAGE) -Xswiftc -warnings-as-errors
 
-test-ui: $(PROJECT) unlock-dev-cert ## Run the XCUITest smoke tests
+test-ui: project unlock-dev-cert ## Run the XCUITest smoke tests
 	$(XCODEBUILD) test
 
 lint: ## Check formatting and lint rules

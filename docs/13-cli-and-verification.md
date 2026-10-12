@@ -45,9 +45,9 @@ The gesture description is a short phrase:
 | `4-finger swipe up` (also `down`, `left`, `right`, `up-left`…) | Moves 30% in 200 ms |
 | `2-finger edge-swipe from right going left` | Starts within the edge band |
 | `2-finger slide up 25%` | Continuous: moves 25% over 400 ms |
-| `2-finger pinch out` / `pinch in` | Spread changes ±40% |
-| `2-finger rotate cw 45` | Rotates 45° |
-| `tip-tap right` | One finger rests, and a second finger taps to its right |
+| `2-finger pinch out` / `pinch in` | Fingers 15% apart; the spread changes ±40% over 300 ms |
+| `2-finger rotate cw 45` | Fingers 15% apart turn 45° (default 45) over 300 ms |
+| `tip-tap right` | One finger rests 150 ms, then a second finger taps 80 ms to its right (`3-finger tip-tap left`: two rest) |
 
 Options:
 - `--at x,y` sets the start centroid (normalized, origin bottom-left).
@@ -56,6 +56,8 @@ Options:
 - `--frontmost <bundleID>` pretends that app is frontmost, for testing per-app profiles.
 - `--jitter 0.003` adds noise.
 - `--stagger 30ms` lands the fingers one after another.
+- `--hold 500ms` rests the fingers this long after landing, before they move (M4).
+- `--via-app` (Debug app only, M4) plays the gesture through the running app instead (§9).
 - `--execute` runs the actions. `--json` prints JSON output.
 
 Output example (the format as implemented: session lines, failures, claims, recognitions with their time from the first touch, the action, the session end and the rules that were not candidates):
@@ -107,11 +109,12 @@ Prints a status report. Each line has a ✔/⚠/✘ status and a fix hint:
 - `--swallow` makes the tap **drop** the marked events after printing them: they are observed but never reach an app. `scripts/e2e.sh` uses it so a test middle click or ⌘W never lands in the user's windows. Only marked events are dropped; the user's own input passes through.
 - Used as an effect probe: it proves a click or key action really reached the system event stream. The tap needs Accessibility for the terminal (exit code 4 otherwise).
 
-### `mtctl probe window|frontmost|running|quit`
+### `mtctl probe window|frontmost|running|quit|scroll`
 Small effect probes for `scripts/e2e.sh` that need no Automation permission (they use the Accessibility API and `NSRunningApplication` instead of System Events):
 - `probe window [--app BUNDLE_ID]` prints the focused window's frame and whether it matches the left half, right half or maximized frame of its screen, as JSON.
 - `probe frontmost` prints the frontmost app's bundle ID; `probe running BUNDLE_ID` exits 0 when it runs.
 - `probe quit BUNDLE_ID [--force]` asks the app to quit and waits 5 s; `--force` then terminates it (only for apps the script launched).
+- `probe scroll [--count 5] [--dy 1] [--interval 50ms]` (M4) posts tiny pixel scroll events that carry the **test marker** `MagicTouchTestMarker` (`0x4D545445`, "MTTE"), not Magic Touch's own marker, so the app's event tap treats them like the user's input. Run it only while `watch-events --swallow` is live: the watcher reports test-marked events with `[TEST]` and drops them too.
 
 ### `mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10]`
 The M1 `mtdump` tool, moved here unchanged ([03 §6](03-touch-input.md#6-mtdump-cli-package-executable)).
@@ -134,7 +137,7 @@ Acceptance criteria use these probes to show that an action had a real effect. E
 | Mission Control, App Exposé, Show Desktop | The action result of `simulate --execute --json` names the Dock notification it sent (`details: ["Dock notification com.apple.expose.awake"]`); a Dock notification is not an input event, so watch-events cannot see it. With the fallback, watch-events shows the posted key | Notification sent. The visual result is a manual check |
 | Next/previous Space | `mtctl watch-events` shows ⌃→ / ⌃← | Event posted. The visual result is a manual check |
 | Brightness | `mtctl watch-events` shows the system-defined event | Event posted. The brightness value can't be read reliably |
-| Suppression (M4) | `mtctl doctor --json`, field `suppression.leaked` from the running app's status file | Unchanged after the simulated claimed session |
+| Suppression (M4) | `mtctl simulate --via-app` holds a claim in the running app while `mtctl probe scroll` posts test scrolls under a swallowing `watch-events`; the app's status file (`suppression.scroll`, `suppression.leaked`) | The probe sees none of the scrolls during the claim and all after it; `suppression.scroll` grows by the number posted; `suppression.leaked` is unchanged (§9) |
 
 ## 4. Exit codes
 
@@ -198,3 +201,22 @@ The Magic Touch app needs its own Accessibility grant. Granting the terminal doe
 - AppleScript actions run on the main thread in `mtctl` (`Services.live(commandLine: true)`), see [05 §6](05-actions.md#6-implementation-notes-m3).
 - `simulate --device builtIn16|builtIn14|magicTrackpad` picks the device aspect ratio (default: a 16-inch built-in trackpad). Phrases may write `2 fingers`, `double tap`, `long press`, `upleft`; `edge-swipe from <edge>` defaults to moving away from the edge. Pinch, rotate and tip-tap phrases are rejected until M4.
 - `doctor` also reports the Dock bridge, the Space shortcuts (symbolic hotkeys 79/81), the app's signature (warning for ad hoc) and the app's issues from the status file.
+
+## 9. Implementation notes (M4)
+
+- **Phrases.** Pinch, rotate and tip-tap phrases may leave out the count (it defaults to 2). Tip-tap counts include the resting fingers.
+- **Simulate output.** Continuous gestures print `BEGAN`, one `↕ step +1` line per step (each followed by its action) and `ENDED`; the summary counts rules and steps (`✔ 1 rule fired, 6 steps`). JSON `recognized` objects carry `step` or `phase` (`began`/`ended`); the `summary` object adds `rules` and `steps`.
+- **Validate** runs `ConflictAnalyzer` (docs/04 §12) against the current built-in gestures: `✘` errors (identical triggers, 1-finger Whole Pad rules) make the exit code 2; `⚠` warnings and `ℹ` notes do not. The summary adds `, N notes`. Example (`scripts/e2e-conflicts.json`, four-finger Mission Control on):
+  ```
+  ✘ rules[1] "Tap B": same trigger as "Tap A"; only one fires ("Tap A", by priority, then rule order)
+  ⚠ rules[3] "Strip Slide": competes with "Strip Swipe" (slide vertical vs swipe up in overlapping zones); at runtime the more specific rule wins
+  ℹ rules[4] "Corner Tap": waits up to the double-tap interval (300 ms by default) for a possible "Corner Double-Tap" before it fires
+  ⚠ rules[6] "Four Up": duplicates built-in "Mission Control / App Exposé (four-finger swipe)". Turn it off in System Settings ▸ Trackpad ▸ More Gestures (Magic Touch can't suppress it; both would act)
+  ⚠ rules[7] "Pad Swipe": a 2-finger swipe on the Whole Pad breaks two-finger scrolling everywhere; put it in a zone
+  ✘ rules[8] "Pad Hold": a 1-finger longPress on the Whole Pad breaks normal pointing; put it in a zone
+  ✘ 9 rules valid, 2 errors, 3 warnings, 1 note
+  ```
+- **Doctor** adds "Built-in gestures" (how many are on, and which can't be suppressed), one line per conflict warning or error, "Event tap" (`running (hid level)`, re-enable count; ✔ when running) and "Suppression" (swallowed by kind, leaked). `--json` adds `eventTap` and the full `suppression` breakdown.
+- **Status file.** `eventTap` = `{state, reenabled, debugSimulation}`; `suppression` = `{leaked, swallowed, scroll, momentum, gestures, clicks}` (the breakdown is optional, so an older file still reads). The app rewrites the file when the counters change.
+- **Debug simulation (Debug builds only).** The suppression case needs a claimed session *inside the running app*, without touching the trackpad or the user's rules. `mtctl simulate … --via-app` resolves the start point, then opens `magictouch://debug/simulate?gesture=…&at=x,y&hold=ms&device=…&config=/abs/path` (`DebugSimulationRequest`, in `TouchScript`) without activating the app. The Debug app plays the frames in real time through a **second** `MagicTouchRuntime` (manual source, dry run, the given config) whose engine publishes its claim into `MagicTouchRuntime.debugClaim`, which the event tap ORs with the live engine's claim. Progress goes to the status file (`eventTap.debugSimulation`: `running` → `claimed` → `finished: N event(s) (…)`), which `mtctl` follows. Release builds ignore `debug` URLs.
+- **e2e M4 cases** (22 in total): `volume-strip-up`/`-down` (6 steps, 50 → 88 / 12), `pinch-in`/`-out`, `rotate-cw`/`-ccw` (their ⌘-shortcuts, swallowed), `tip-tap-left`/`-right` (buttons 3/4, swallowed), `conflicts` (`validate scripts/e2e-conflicts.json` shows every §9 scenario; the built-in one only when four-finger Mission Control is on) and `suppression`: with a swallowing probe live, a Volume Strip session held 2.5 s is played through the app (`--via-app`); once the status file says `claimed`, five 1-pixel test scrolls are posted — the probe must see none of them and the app's `suppression.scroll` counter must grow by ≥ 5 — then, after the claim cleared, five more must reach the probe; `suppression.leaked` must not change. Every test scroll is dropped by the probe, so none reaches an app. The case needs the Debug app running (`make run`).

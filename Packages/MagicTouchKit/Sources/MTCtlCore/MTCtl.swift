@@ -17,7 +17,8 @@ public enum MTCtl {
           run-action '<json>' | --rule NAME        run one action now [--config path] [--delay 2s] [--json]
           simulate "<gesture>" [options]           synthesize a gesture and run it through the engine
               --at x,y  --zone NAME  --config PATH  --frontmost BUNDLE_ID  --jitter 0.003
-              --stagger 30ms  --device builtIn16|builtIn14|magicTrackpad  --execute  --json
+              --stagger 30ms  --device builtIn16|builtIn14|magicTrackpad  --hold 500ms  --execute  --json
+              --via-app   (Debug app only) play it through the running app's engine; tests its event tap
           replay <file.mtrec> [--execute] [--speed 1.0] [--config path] [--json]
           listen [--execute] [--force] [--raw] [--duration 10] [--json]
                                                    run the live trackpad through the engine
@@ -26,11 +27,13 @@ public enum MTCtl {
                                                    print the events Magic Touch posts; --swallow drops them
           dump [--device N] [--json] [--record out.mtrec] [--duration 10] [--list]
                                                    stream raw touch frames
-          probe window|frontmost|running|quit …    effect probes for scripts/e2e.sh
+          probe window|frontmost|running|quit|scroll …
+                                                   effect probes for scripts/e2e.sh
           version                                  print the version
 
         Gestures: "3-finger tap", "2-finger double-tap", "1-finger long-press", "4-finger swipe up",
-        "4-finger swipe up-left", "2-finger edge-swipe from right going left", "2-finger slide up 25%".
+        "4-finger swipe up-left", "2-finger edge-swipe from right going left", "2-finger slide up 25%",
+        "2-finger pinch in", "pinch out", "2-finger rotate cw 45", "tip-tap left", "3-finger tip-tap right".
 
         Exit codes: 0 ok · 1 command error · 2 config invalid · 3 no rule fired · 4 permission missing ·
         5 touch input unavailable.
