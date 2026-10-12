@@ -20,22 +20,25 @@ enum SimulateCommand {
         var jitter: Double = 0
         var staggerMs: Double = 0
         var device: TouchScript.Device = .builtIn16
+        var holdMs: Double = 0
         var execute = false
         var json = false
+        var viaApp = false
 
         static func == (lhs: Options, rhs: Options) -> Bool {
             lhs.phrase == rhs.phrase && lhs.start?.0 == rhs.start?.0 && lhs.start?.1 == rhs.start?.1
                 && lhs.zone == rhs.zone && lhs.configPath == rhs.configPath && lhs.frontmost == rhs.frontmost
                 && lhs.jitter == rhs.jitter && lhs.staggerMs == rhs.staggerMs && lhs.device == rhs.device
-                && lhs.execute == rhs.execute && lhs.json == rhs.json
+                && lhs.execute == rhs.execute && lhs.json == rhs.json && lhs.holdMs == rhs.holdMs
+                && lhs.viaApp == rhs.viaApp
         }
     }
 
     /// Parses the simulate arguments.
     static func parse(_ arguments: [String]) throws(CommandFailure) -> Options {
         let parsed = try ParsedArguments.parse(
-            arguments, flags: ["execute", "json"],
-            options: ["at", "zone", "config", "frontmost", "jitter", "stagger", "device"], maxPositionals: 1)
+            arguments, flags: ["execute", "json", "via-app"],
+            options: ["at", "zone", "config", "frontmost", "jitter", "stagger", "device", "hold"], maxPositionals: 1)
         guard let text = parsed.positionals.first else {
             throw CommandFailure("pass a gesture, such as mtctl simulate \"3-finger tap\"")
         }
@@ -59,7 +62,12 @@ enum SimulateCommand {
         }
         if let stagger = parsed.value("stagger") { options.staggerMs = try ParsedArguments.duration(stagger) * 1000 }
         if let device = parsed.value("device") { options.device = try parseDevice(device) }
+        if let hold = parsed.value("hold") { options.holdMs = try ParsedArguments.duration(hold) * 1000 }
+        options.viaApp = parsed.has("via-app")
         options.execute = parsed.has("execute")
+        if options.viaApp && options.execute {
+            throw CommandFailure("--via-app always runs in dry run (it tests the app's event tap); drop --execute")
+        }
         options.json = parsed.has("json")
         return options
     }
@@ -94,9 +102,15 @@ enum SimulateCommand {
                 "\(url.path): \(runtime.configError?.description ?? "could not load")", code: .configInvalid)
         }
         let start = try startPoint(options, zones: runtime.ruleSet.zones)
+        if options.viaApp {
+            runtime.stop()
+            return try await ViaApp.run(options, start: start, configURL: url)
+        }
         await runtime.setDeviceTraits([1: options.device.traits])
         let frames = options.phrase.script(
-            start: start, options: .init(jitter: options.jitter, staggerMs: options.staggerMs, device: options.device)
+            start: start,
+            options: .init(
+                jitter: options.jitter, staggerMs: options.staggerMs, device: options.device, holdMs: options.holdMs)
         ).frames()
         if options.json {
             Console.json([

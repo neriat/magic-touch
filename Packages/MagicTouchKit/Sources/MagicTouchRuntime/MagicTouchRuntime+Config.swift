@@ -32,6 +32,8 @@ extension MagicTouchRuntime {
             let engine = engine
             Task { await engine.update(ruleSet: ruleSet) }
             logConfig(snapshot, kind: update.kind)
+            if update.createdDefault { logStarterDecisions() }
+            refreshConflicts()
             pushContext()
         }
         stateChanged()
@@ -43,7 +45,7 @@ extension MagicTouchRuntime {
         let verb = kind == .initial ? "Loaded" : "Reloaded"
         var source = options.configURL.lastPathComponent
         if case .backup(let url) = snapshot.source { source = "backup \(url.lastPathComponent)" }
-        let unavailable = ruleSet.invalid.filter { $0.message.contains("not supported yet") }
+        let unavailable = ruleSet.invalid
         let enabled = snapshot.config.rules.filter(\.enabled).count
         var summary = "\(verb) \(source): \(loaded.totalRules) rules (\(enabled) enabled"
         if !loaded.skippedRules.isEmpty {
@@ -53,7 +55,7 @@ extension MagicTouchRuntime {
         summary += ")"
         activity.write("CONFIG", summary)
         for rule in unavailable {
-            activity.write("CONFIG", "\"\(rule.name)\": gesture type not available yet, skipped (\(rule.message))")
+            activity.write("CONFIG", "\"\(rule.name)\": skipped (\(rule.message))")
         }
         for issue in loaded.issues { activity.write("CONFIG", issue.description) }
         if loaded.skippedRules.isEmpty {

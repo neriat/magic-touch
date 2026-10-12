@@ -1,6 +1,7 @@
 import ActionKit
 import AppKit
 import ApplicationServices
+import ConfigModel
 import ConfigStore
 import IOKit.hid
 import MTSBridge
@@ -67,7 +68,10 @@ enum DoctorCommand {
             if let status, status.isProcessAlive {
                 object["suppression"] = [
                     "leaked": status.suppression.leaked, "swallowed": status.suppression.swallowed,
+                    "scroll": status.suppression.scroll ?? 0, "momentum": status.suppression.momentum ?? 0,
+                    "gestures": status.suppression.gestures ?? 0, "clicks": status.suppression.clicks ?? 0,
                 ]
+                object["eventTap"] = ["state": status.eventTap.state, "reenabled": status.eventTap.reenabled ?? 0]
                 object["app"] = ["pid": status.process.pid, "enabled": status.enabled, "paused": status.paused]
             }
             Console.json(object)
@@ -262,13 +266,7 @@ enum DoctorChecks {
                     DoctorCheck(
                         id: "config", status: check.errorCount > 0 ? .error : (check.warningCount > 0 ? .warning : .ok),
                         title: "Config", detail: summary, fix: "mtctl validate shows the details"))
-                for issue in ConfigCheck.conflictIssues(loaded) {
-                    checks.append(
-                        DoctorCheck(
-                            id: "conflict", status: .warning, title: "Built-in gesture conflict",
-                            detail: "\(issue.ruleName ?? "rule"): \(issue.message)",
-                            fix: "System Settings ▸ Trackpad ▸ More Gestures"))
-                }
+                checks += conflicts(loaded)
             }
         } catch {
             checks.append(DoctorCheck(id: "config", status: .error, title: "Config", detail: error.description))
@@ -291,8 +289,7 @@ enum DoctorChecks {
                     detail: "on — a password field has focus, so keyboard actions are skipped",
                     fix: "leave the password field (or quit the app holding Secure Input)")
                 : DoctorCheck(id: "secureInput", status: .ok, title: "Secure Input", detail: "off"))
-        let tapState = status.flatMap { $0.isProcessAlive ? $0.eventTap.state : nil } ?? "the app is not running"
-        checks.append(DoctorCheck(id: "eventTap", status: .info, title: "Event tap", detail: tapState))
+        checks += eventTap(status)
         checks.append(
             DoctorCheck(
                 id: "dockBridge", status: DockBridge.isAvailable ? .ok : .warning, title: "Dock bridge",

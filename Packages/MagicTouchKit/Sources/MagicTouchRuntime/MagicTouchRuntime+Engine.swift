@@ -44,8 +44,18 @@ extension MagicTouchRuntime {
         let step: Int?
         switch event.kind {
         case .discrete: step = nil
-        case .continuousStep(let amount): step = amount
-        case .continuousBegan, .continuousEnded: return  // onBegin/onEnd arrive with continuous actions (M4)
+        case .continuousStep(let amount):
+            step = amount
+            stepTotals[event.sessionID, default: 0] += amount
+        case .continuousBegan:
+            stepTotals[event.sessionID] = 0
+            return
+        case .continuousEnded:
+            let total = stepTotals.removeValue(forKey: event.sessionID) ?? 0
+            let dryRun = event.dryRun || !options.execute ? " (dry run)" : ""
+            activity.write(
+                "ENDED", "\"\(rule.name)\" \(total > 0 ? "+" : "")\(total) step(s) → \(rule.action.summary)\(dryRun)")
+            return
         }
         let context = ActionContext(
             ruleName: rule.name, fingers: rule.trigger.fingers, gesture: rule.trigger.gesture.typeName, step: step)

@@ -3,23 +3,41 @@ import Foundation
 
 /// The default config written on first launch (docs/01 §4).
 public enum StarterPack {
-    /// What the starter pack needs to know about the user's built-in gestures (docs/09 §4).
-    public struct SystemGestures: Sendable, Hashable {
-        /// "Look up & data detectors" is set to a 3-finger tap.
-        public var threeFingerTapLookUp: Bool
-
-        /// Creates the description.
-        public init(threeFingerTapLookUp: Bool = false) {
-            self.threeFingerTapLookUp = threeFingerTapLookUp
-        }
+    /// A Starter Pack rule that was written disabled because it duplicates a built-in gesture
+    /// that is on (docs/01 §4).
+    public struct Decision: Sendable, Hashable {
+        /// The rule's name.
+        public var ruleName: String
+        /// Why it is off, with the fix.
+        public var reason: String
     }
 
     /// The JSON Schema URL written to `"$schema"`.
     public static let schemaURL = "https://neriat.github.io/magic-touch/schema/v1.json"
 
+    /// The starter config. Rules that duplicate an enabled built-in gesture that Magic Touch
+    /// can't suppress are written disabled (`ConflictAnalyzer`, docs/09 §4).
+    public static func config(system: [SystemGesture] = []) -> MagicTouchConfig {
+        build(system: system).config
+    }
+
+    /// The starter config and the rules it turned off because of the built-in gestures.
+    public static func build(system: [SystemGesture]) -> (config: MagicTouchConfig, decisions: [Decision]) {
+        var config = defaults()
+        var decisions: [Decision] = []
+        for index in config.rules.indices where config.rules[index].enabled {
+            let duplicates = ConflictAnalyzer.builtIn(config.rules[index], systemGestures: system)
+                .filter { $0.severity == .warning }
+            guard let first = duplicates.first else { continue }
+            config.rules[index].enabled = false
+            decisions.append(Decision(ruleName: config.rules[index].name, reason: first.message))
+        }
+        return (config, decisions)
+    }
+
     // swiftlint:disable function_body_length
-    /// The starter config. Rules that duplicate an enabled built-in gesture are written disabled.
-    public static func config(system: SystemGestures = SystemGestures()) -> MagicTouchConfig {
+    /// The starter rules, before the built-in gestures are considered.
+    private static func defaults() -> MagicTouchConfig {
         let profile = Profile(
             id: StableID.profile(ConfigLoader.defaultProfileName), name: ConfigLoader.defaultProfileName)
         let rightEdge = Zone.preset(.rightEdge, id: StableID.zone(ZonePreset.rightEdge.defaultName))
@@ -40,7 +58,7 @@ public enum StarterPack {
 
         let rules = [
             rule(
-                "Middle Click", enabled: !system.threeFingerTapLookUp, fingers: 3, gesture: .tap,
+                "Middle Click", enabled: true, fingers: 3, gesture: .tap,
                 action: .mouseClick(button: .middle, count: 1, modifiers: [])),
             rule(
                 "Volume Strip", enabled: true, fingers: 2, zone: rightEdge,
@@ -81,7 +99,7 @@ public enum StarterPack {
     // swiftlint:enable function_body_length
 
     /// The starter config as file data.
-    public static func data(system: SystemGestures = SystemGestures()) throws -> Data {
+    public static func data(system: [SystemGesture] = []) throws -> Data {
         try ConfigWriter.encode(config(system: system))
     }
 }

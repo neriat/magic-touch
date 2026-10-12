@@ -6,6 +6,12 @@ import Synchronization
 /// The event suppressor lets these events through, and `mtctl watch-events` finds them by it.
 public let MagicTouchMarker: Int64 = 0x4D54_4348  // swiftlint:disable:this identifier_name
 
+// swift-format-ignore: AlwaysUseLowerCamelCase
+/// The `eventSourceUserData` of the scroll events `mtctl probe scroll` posts for the suppression
+/// test ("MTTE"). They are **not** Magic Touch's own events, so the app's event tap treats them
+/// like the user's input; `mtctl watch-events --swallow` drops them, so none reaches an app.
+public let MagicTouchTestMarker: Int64 = 0x4D54_5445  // swiftlint:disable:this identifier_name
+
 /// An input event Magic Touch posts, as a value (docs/05 §5). The live ``CGEventPoster`` turns
 /// it into a `CGEvent`; tests compare lists of them with ``RecordingEventPoster``.
 public enum SyntheticEvent: Sendable, Hashable, CustomStringConvertible {

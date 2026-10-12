@@ -8,6 +8,8 @@ public struct ConfigIssue: Sendable, Hashable, CustomStringConvertible {
         case error
         /// The config runs, but something looks wrong.
         case warning
+        /// Worth knowing, nothing to fix (for example a tap that waits for a double-tap).
+        case info
     }
 
     /// How bad it is.
@@ -37,6 +39,13 @@ public struct ConfigIssue: Sendable, Hashable, CustomStringConvertible {
         ConfigIssue(severity: .error, path: path, ruleName: rule, field: field, message: message)
     }
 
+    /// An informational note.
+    public static func info(_ path: String, rule: String? = nil, field: String? = nil, _ message: String)
+        -> ConfigIssue
+    {
+        ConfigIssue(severity: .info, path: path, ruleName: rule, field: field, message: message)
+    }
+
     /// A warning.
     public static func warning(_ path: String, rule: String? = nil, field: String? = nil, _ message: String)
         -> ConfigIssue
@@ -47,7 +56,12 @@ public struct ConfigIssue: Sendable, Hashable, CustomStringConvertible {
     /// The line `mtctl validate` prints, such as
     /// `✘ rules[3] "Launch Foo": action.bundleID — no app with this bundle ID is installed`.
     public var description: String {
-        var line = severity == .error ? "✘ " : "⚠ "
+        var line =
+            switch severity {
+            case .error: "✘ "
+            case .warning: "⚠ "
+            case .info: "ℹ "
+            }
         line += path.isEmpty ? "config" : path
         if let ruleName { line += " \"\(ruleName)\"" }
         line += ": "

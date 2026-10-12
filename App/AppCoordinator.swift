@@ -1,9 +1,11 @@
 import AppKit
+import ConfigModel
 import ConfigStore
 import MagicTouchRuntime
 import Observation
 import SystemIntegration
 import TouchCore
+import TouchScript
 import UserNotifications
 import os
 
@@ -24,6 +26,8 @@ final class AppCoordinator {
     @ObservationIgnored private let isUITest: Bool
     @ObservationIgnored private let hud = HUDController()
     @ObservationIgnored private var flashTask: Task<Void, Never>?
+    @ObservationIgnored private var lastStepHaptic = ContinuousClock.now - .seconds(1)
+    @ObservationIgnored private var debugSimulationRunning = false
     @ObservationIgnored private let requestsAccessibility: Bool
 
     private static let didPromptKey = "MTDidPromptAccessibility"
@@ -66,16 +70,45 @@ final class AppCoordinator {
     private func handle(_ event: RuntimeEvent) {
         guard case .triggered(let record) = event else { return }
         let settings = runtime.snapshot?.config.settings ?? .init()
+        let isStep = record.kind != "discrete"
         if settings.hud.enabled && (!record.dryRun || settings.hud.showDryRun)
             && (record.ok || record.dryRun || settings.hud.showErrors)
         {
-            hud.show(record, settings: settings.hud)
+            if isStep {
+                showLevel(for: record, settings: settings.hud)
+            } else {
+                hud.show(record, settings: settings.hud)
+            }
         }
-        if settings.haptics {
+        if settings.haptics && (!isStep || ContinuousClock.now - lastStepHaptic >= Self.stepHapticInterval) {
+            // Continuous steps: at most one tick per step, rate-limited (docs/05 §3).
+            lastStepHaptic = .now
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
-        if settings.sound { NSSound(named: "Tink")?.play() }
+        if settings.sound && !isStep { NSSound(named: "Tink")?.play() }
         flash()
+    }
+
+    /// The shortest gap between two step haptics.
+    private static let stepHapticInterval: Duration = .milliseconds(40)
+
+    /// The continuous HUD: a level bar for volume (read from CoreAudio once the key event has
+    /// landed), a step arrow for everything else (docs/07 §8).
+    private func showLevel(for record: TriggerRecord, settings: HUDSettings) {
+        let rule = runtime.snapshot?.config.rules.first { $0.id == record.ruleID }
+        let up = !record.kind.contains("-")
+        var readsVolume = false
+        if case .adjust(.volume, _, _) = rule?.action { readsVolume = true }
+        guard readsVolume, !record.dryRun else {
+            hud.showLevel(name: record.ruleName, symbol: up ? "arrow.up" : "arrow.down", level: nil, settings: settings)
+            return
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            let level = SystemVolume.read()
+            let symbol = (level ?? 1) <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill"
+            self?.hud.showLevel(name: record.ruleName, symbol: symbol, level: level, settings: settings)
+        }
     }
 
     private func flash() {
@@ -121,14 +154,38 @@ final class AppCoordinator {
         }
     }
 
-    /// Handles `magictouch://…` URLs. M3 knows `request-accessibility`; the rest arrive in M5.
+    /// Handles `magictouch://…` URLs: `request-accessibility`, `reload` and, in Debug builds only,
+    /// `debug/simulate` (docs/13 §8). The rest arrive in M5.
     func open(_ url: URL) {
         guard url.scheme == "magictouch" else { return }
         switch url.host() ?? url.path() {
         case "request-accessibility": requestAccessibility()
         case "reload": runtime.reloadConfig()
+        case "debug": debugCommand(url)
         default: Log.app.notice("Unknown URL \(url.absoluteString, privacy: .public)")
         }
+    }
+
+    /// `magictouch://debug/simulate?…`: plays a simulated gesture through a second engine whose
+    /// claim the event tap honors, so `scripts/e2e.sh` can check suppression (docs/13 §8).
+    /// Release builds ignore it.
+    private func debugCommand(_ url: URL) {
+        #if DEBUG
+            guard let request = DebugSimulationRequest(url: url) else {
+                Log.app.notice("Invalid debug URL \(url.absoluteString, privacy: .public)")
+                return
+            }
+            guard !debugSimulationRunning else { return }
+            debugSimulationRunning = true
+            Task {
+                _ = await runtime.runDebugSimulation(
+                    frames: request.frames(), configURL: URL(fileURLWithPath: request.configPath),
+                    traits: request.device.traits)
+                debugSimulationRunning = false
+            }
+        #else
+            Log.app.notice("Debug URLs are disabled in Release builds")
+        #endif
     }
 
     // MARK: Menu actions

@@ -202,7 +202,12 @@ func badKeyShortcutsFail(_ text: String) {
     #expect(loaded.config == StarterPack.config())
     #expect(loaded.config.rules.count == 11)
     #expect(loaded.config.rules.first { $0.name == "Middle Click" }?.enabled == true)
-    #expect(StarterPack.config(system: .init(threeFingerTapLookUp: true)).rules.first?.enabled == false)
+    let lookUp = SystemGesture(
+        id: "TrackpadThreeFingerTapGesture", title: "Look up", enabled: true, fingers: 3, kind: .tap,
+        suppressible: false, settingsPath: "Point & Click")
+    let built = StarterPack.build(system: [lookUp])
+    #expect(built.config.rules.first?.enabled == false)
+    #expect(built.decisions.map(\.ruleName) == ["Middle Click"])
 }
 
 @Test func stableIDsAreVersion5() {
