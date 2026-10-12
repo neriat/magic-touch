@@ -48,7 +48,8 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
 ### 0.3 HUD
 - The optional on-screen toast described in §8. It is enabled by default with `settings.hud.enabled`.
 - It confirms that a gesture fired, which is especially useful while the user is learning their rules.
-- The continuous variant (level bar for volume, a step arrow otherwise) arrived with `adjust` in M4 ([05 §7](05-actions.md#7-implementation-notes-m4)).
+- The continuous variant (a step arrow; a level bar for volume) arrived with `adjust` in M4 ([05 §7](05-actions.md#7-implementation-notes-m4)).
+- It is skipped for actions that already make macOS show its own HUD (volume, brightness, keyboard backlight), so the Volume Strip shows only the native volume HUD. A rule's `feedback.hud` override wins ([05 §3](05-actions.md#3-feedback)).
 
 ### 0.4 Notifications
 On first launch, the app posts one user notification: "Magic Touch is running. Edit your gestures in config.json." Clicking it opens the config. Later problems do not use notifications; they go to Issues in the menu.
@@ -291,7 +292,7 @@ Statuses refresh automatically when the app becomes active, and every 2 s while 
   - `collectionBehavior` set to `[.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]`
   - `ignoresMouseEvents = true`
 - The content is a SwiftUI `HUDView` hosted in an `NSHostingView`. It shows a capsule with glass, the action icon, the rule name, and a subtitle (the gesture glyph and text, such as "2·↕ Right Edge").
-- **Continuous variant:** a horizontal level bar. Volume is read from CoreAudio through `AudioObjectGetPropertyData` with `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`. Brightness is not readable, so the bar shows a step arrow only.
+- **Continuous variant:** a horizontal level bar, shown only when a volume rule forces the Magic Touch HUD on (by default macOS's own volume HUD is enough; see [05 §3](05-actions.md#3-feedback)). Volume is read from CoreAudio through `AudioObjectGetPropertyData` with `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`. Brightness is not readable, so the bar shows a step arrow only.
 - Animation: scale and fade in over 0.15 s, hold for 0.8 s, then fade out over 0.25 s. A new event replaces the current HUD instantly.
 - The HUD appears on the screen that contains the cursor.
 

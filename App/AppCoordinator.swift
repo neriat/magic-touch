@@ -1,3 +1,4 @@
+import ActionKit
 import AppKit
 import ConfigModel
 import ConfigStore
@@ -85,22 +86,25 @@ final class AppCoordinator {
         guard case .triggered(let record) = event else { return }
         editor.fired(record.ruleID)
         let settings = runtime.snapshot?.config.settings ?? .init()
+        let rule = runtime.snapshot?.config.rules.first { $0.id == record.ruleID }
+        // The rule's feedback override wins; otherwise skip our HUD where macOS shows its own (docs/05 §3).
+        let feedback = FeedbackPolicy.effective(settings: settings, override: rule?.feedback, action: rule?.action)
         let isStep = record.kind != "discrete"
-        if settings.hud.enabled && (!record.dryRun || settings.hud.showDryRun)
+        if feedback.hud && (!record.dryRun || settings.hud.showDryRun)
             && (record.ok || record.dryRun || settings.hud.showErrors)
         {
             if isStep {
-                showLevel(for: record, settings: settings.hud)
+                showLevel(for: record, rule: rule, settings: settings.hud)
             } else {
                 hud.show(record, settings: settings.hud)
             }
         }
-        if settings.haptics && (!isStep || ContinuousClock.now - lastStepHaptic >= Self.stepHapticInterval) {
+        if feedback.haptic && (!isStep || ContinuousClock.now - lastStepHaptic >= Self.stepHapticInterval) {
             // Continuous steps: at most one tick per step, rate-limited (docs/05 §3).
             lastStepHaptic = .now
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
-        if settings.sound && !isStep { NSSound(named: "Tink")?.play() }
+        if feedback.sound && !isStep { NSSound(named: "Tink")?.play() }
         flash()
     }
 
@@ -108,9 +112,9 @@ final class AppCoordinator {
     private static let stepHapticInterval: Duration = .milliseconds(40)
 
     /// The continuous HUD: a level bar for volume (read from CoreAudio once the key event has
-    /// landed), a step arrow for everything else (docs/07 §8).
-    private func showLevel(for record: TriggerRecord, settings: HUDSettings) {
-        let rule = runtime.snapshot?.config.rules.first { $0.id == record.ruleID }
+    /// landed), a step arrow for everything else (docs/07 §8). Volume rules only get here when
+    /// their `feedback.hud` override turns our HUD back on.
+    private func showLevel(for record: TriggerRecord, rule: Rule?, settings: HUDSettings) {
         let up = !record.kind.contains("-")
         var readsVolume = false
         if case .adjust(.volume, _, _) = rule?.action { readsVolume = true }

@@ -170,11 +170,12 @@ This requires Accessibility permission.
 
 ## 3. Feedback
 
-After a gesture is handled, these optional feedbacks run, as set in Settings ▸ General:
+After a gesture is handled, these optional feedbacks run, as set in Settings ▸ General (`settings.hud`, `settings.haptics`, `settings.sound`). A rule's `feedback` override (`hud`, `haptic`, `sound`) always wins over the global settings; unset fields inherit them. `FeedbackPolicy` in ActionKit makes this decision.
 - **HUD:** an `NSPanel` toast at the bottom center with the rule's icon and name, plus `(dry run)` when relevant. Duration 0.8 s. See [07 §8](07-ui-ux.md#8-hud).
+  - **No duplicate HUD.** Actions that make macOS show its own HUD skip the Magic Touch HUD by default: `systemKey` volume, mute, brightness and keyboard-backlight keys, `adjust` with target `volume`, `brightness` or `keyboardBacklight`, and `stepped`/`sequence` actions made only of these. Set `"feedback": {"hud": true}` on the rule to show it anyway.
 - **Haptic:** `NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)`. This works on Force Touch trackpads.
 - **Sound:** a short system sound (`NSSound(named: "Tink")`). Off by default.
-- **Continuous gestures:** the HUD shows a level bar for volume and brightness, and haptics are rate-limited to 1 per step.
+- **Continuous gestures:** haptics are rate-limited to 1 per step. When the HUD is shown for a continuous rule, it shows a step arrow, or a level bar for volume when a rule forces the HUD on.
 
 ## 4. Permission requirements per action
 
