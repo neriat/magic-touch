@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Release workflow.** A retried asset upload no longer fails the release ("already exists"): the release is created once, assets are uploaded with `--clobber` and retried, then checked. Re-running the job for a tag updates its release.
+
+### Changed
+- Tag releases now attach `mtctl-X.Y.Z-arm64.tar.gz` and lead the notes with the install steps for the unsigned build, so publishing the draft is the only manual step.
+- `.sha256` files use the `shasum -c` format (`<hash>  <file>`).
+
 ## [1.1.0] - 2026-10-12
 
 ### Changed

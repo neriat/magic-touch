@@ -81,6 +81,7 @@ hdiutil verify "$DMG" 2>&1 | tail -1 | sed 's/^/    /'
 if [[ -n "$IDENTITY" ]]; then
   codesign --verify --verbose=2 "$DMG" 2>&1 | sed 's/^/    /'
 fi
-shasum -a 256 "$DMG" | awk '{print $1}' >"$DMG.sha256"
-echo "    sha256 $(cat "$DMG.sha256")"
+# `shasum -c` format (hash, two spaces, file name), so users can verify next to the download.
+(cd "$(dirname "$DMG")" && shasum -a 256 "$(basename "$DMG")") >"$DMG.sha256"
+echo "    sha256 $(cut -d' ' -f1 "$DMG.sha256")"
 echo "==> $DMG"

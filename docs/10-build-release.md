@@ -156,7 +156,7 @@ schemes:
    - `dev` (`make install`): the `make dev-cert` identity; `adhoc` (`make dmg` without Developer ID, the CI dry run): `-`. Both turn the hardened runtime **off**: without a team ID, library validation would reject the embedded `Sparkle.framework` (as for dev Debug builds, [09 §1.2](09-system-integration.md#12-stable-signing-for-development-important)).
 2. **Export:** `xcodebuild -exportArchive` with `Config/ExportOptions.plist` (`method: developer-id`, `signingStyle: manual`, team filled in by the script). `dev`/`adhoc` copy the app out of the archive (already signed).
 3. **Verify:** `codesign --verify --deep --strict --verbose=2`, `lipo -archs` = exactly `arm64`, the Info.plist version, and for Developer ID the hardened-runtime flag and `spctl -a -t exec -vv` (informational: before notarization it says "Unnotarized Developer ID"; `notarize.sh` assesses the stapled DMG).
-4. **DMG** (`scripts/make-dmg.sh`): `create-dmg` with `scripts/dmg/background.tiff` ("Drag Magic Touch to Applications", 1×/2×, drawn by `scripts/dmg/make-background.swift`), the app at (170, 190) and the Applications link at (470, 190). Developer ID apps give `MagicTouch-X.Y.Z.dmg`, signed with the same identity; anything else gives `MagicTouch-X.Y.Z-unsigned.dmg`, labeled **not for distribution**. The Finder window layout needs AppleScript access to Finder, so it runs in CI and locally only with `MT_DMG_LAYOUT=1` (falls back to no layout if Finder times out). The script runs `hdiutil verify` and writes `<dmg>.sha256`.
+4. **DMG** (`scripts/make-dmg.sh`): `create-dmg` with `scripts/dmg/background.tiff` ("Drag Magic Touch to Applications", 1×/2×, drawn by `scripts/dmg/make-background.swift`), the app at (170, 190) and the Applications link at (470, 190). Developer ID apps give `MagicTouch-X.Y.Z.dmg`, signed with the same identity; anything else gives `MagicTouch-X.Y.Z-unsigned.dmg`, labeled **not for distribution**. The Finder window layout needs AppleScript access to Finder, so it runs in CI and locally only with `MT_DMG_LAYOUT=1` (falls back to no layout if Finder times out). The script runs `hdiutil verify` and writes `<dmg>.sha256` in `shasum -c` format (`<hash>  <file>`).
 5. **Notarize** (`scripts/notarize.sh <dmg> [--require]`): `xcrun notarytool submit --wait` with an App Store Connect API key (`APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`, `APPSTORE_API_KEY_P8` or `APPSTORE_API_KEY_PATH`), or a keychain profile (`MT_NOTARY_PROFILE=MT_NOTARY`). Prints the notary log when rejected. Without credentials it prints a notice and exits 0 (`--require` makes that an error).
 6. **Staple:** `xcrun stapler staple` and `stapler validate` on the DMG, then `spctl -a -t open --context context:primary-signature`.
 7. **Sparkle:**
@@ -243,8 +243,10 @@ Install with `brew install --cask neriat/tap/magic-touch`.
 
 > **Current distribution (decided 2026-10-12): unsigned GitHub releases.** There is no Apple Developer account and none is planned, so notarization, Sparkle updates and the Homebrew cask stay off. Releasing works like this:
 > 1. `scripts/bump-version.sh X.Y.Z --changelog`, commit through a PR, merge.
-> 2. Push the tag `vX.Y.Z`. `release.yml` builds an ad-hoc signed `MagicTouch-X.Y.Z-unsigned.dmg` and creates a **draft** GitHub Release with it.
-> 3. Attach `mtctl-X.Y.Z-arm64.tar.gz` (`swift build -c release --product mtctl`), add the first-launch instructions (Open Anyway / `xattr -dr com.apple.quarantine`, Accessibility re-grant after updates) to the notes, and publish the draft (`gh release edit vX.Y.Z --draft=false`).
+> 2. Push the tag `vX.Y.Z`. `release.yml` builds an ad-hoc signed `MagicTouch-X.Y.Z-unsigned.dmg` and `mtctl-X.Y.Z-arm64.tar.gz` (each with a `shasum -c` style `.sha256`) and creates a **draft** GitHub Release with them. Its notes start with the first-launch steps from `scripts/release-install-notes.md` (Open Anyway / `xattr -dr com.apple.quarantine`, Accessibility re-grant after updates), followed by the CHANGELOG section.
+> 3. Check the draft and publish it: `gh release edit vX.Y.Z --draft=false --latest`.
+>
+> The release step is safe to re-run: it creates the release only if the tag has none, uploads with `--clobber` (three attempts), and then checks that all four assets are attached.
 >
 > The steps below only matter if a Developer ID is ever added.
 
