@@ -23,7 +23,7 @@ private func rule(_ fingers: Int, _ gesture: Gesture, zone: Zone? = nil, action:
     #expect(
         RulePresentation.triggerChip(rule(2, .edgeSwipe(edge: .right, direction: .left)).trigger, zones: zones)
             == "2·⇥←")
-    #expect(RulePresentation.triggerChip(rule(2, .doubleTap).trigger, zones: zones) == "2·2×tap")
+    #expect(RulePresentation.triggerChip(rule(2, .doubleTap).trigger, zones: zones) == "2·double-tap")
 }
 
 @Test func generatedNamesDescribeTheRule() {
