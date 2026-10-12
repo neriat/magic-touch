@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import os
 
-/// The app entry point: the v1.0 menu-bar agent (docs/07 §0). It has no windows.
+/// The app entry point: the menu-bar agent (docs/07 §0) and, since G1, the rule editor window
+/// (docs/07 §3), which opens from the menu and never at launch.
 @main
 struct MagicTouchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -24,6 +25,16 @@ struct MagicTouchApp: App {
             MenuBarIcon(coordinator: coordinator)
         }
         .menuBarExtraStyle(.menu)
+
+        Window("Magic Touch", id: "main") {
+            MainWindow()
+                .environment(coordinator.editor)
+        }
+        .defaultSize(width: 1100, height: 720)
+        .windowToolbarStyle(.unified)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commands { EditorCommands(editor: coordinator.editor) }
     }
 }
 

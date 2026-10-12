@@ -1,0 +1,271 @@
+import ConfigModel
+import RuleEditing
+import SwiftUI
+
+/// Fingers, zone, zone mode, and the gesture with its parameters (docs/07 §3.2 items 3–5).
+struct TriggerSection: View {
+    @Binding var trigger: Trigger
+    let zones: [Zone]
+    @State private var editingZone = false
+
+    var body: some View {
+        Section("Trigger") {
+            Picker("Fingers", selection: $trigger.fingers) {
+                ForEach(1...5, id: \.self) { count in
+                    Text("\(count)").tag(count)
+                        .accessibilityLabel(Text("\(count) fingers"))
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("fingers")
+
+            HStack {
+                Picker("Zone", selection: zoneSelection) {
+                    Text("Whole Pad").tag(ZoneChoice.wholePad)
+                    Section("Presets") {
+                        ForEach(ZonePreset.allCases, id: \.self) { preset in
+                            Text(preset.defaultName).tag(ZoneChoice.preset(preset))
+                        }
+                    }
+                    let custom = zones.filter { $0.builtInPreset == nil }
+                    if !custom.isEmpty {
+                        Section("Custom") {
+                            ForEach(custom) { zone in Text(zone.name).tag(ZoneChoice.custom(zone.id)) }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("zone")
+                Button {
+                    editingZone = true
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .buttonStyle(.borderless)
+                .help("Edit the zone numerically, or add a custom zone")
+                .accessibilityLabel(Text("Edit zone"))
+                .popover(isPresented: $editingZone, arrowEdge: .trailing) {
+                    ZoneEditorPopover(zone: currentZone) { zone in
+                        if let zone { trigger.zoneID = zone.id }
+                        editingZone = false
+                    }
+                }
+            }
+            if trigger.zoneID != nil {
+                Picker("Zone mode", selection: $trigger.zoneMode) {
+                    Text("Start in").tag(ZoneMode.start)
+                    Text("Stay in").tag(ZoneMode.stay)
+                    Text("Centroid").tag(ZoneMode.centroid)
+                }
+                .pickerStyle(.radioGroup)
+                .horizontalRadioGroupLayout()
+                .help(zoneModeHelp)
+            }
+
+            Picker("Gesture", selection: gestureKind) {
+                ForEach(GestureKind.Family.allCases) { family in
+                    Section(family.rawValue) {
+                        ForEach(family.kinds) { kind in
+                            Label(kind.title, systemImage: RulePresentation.symbol(kind.gesture(from: .tap)))
+                                .tag(Optional(kind))
+                        }
+                    }
+                }
+                if GestureKind(trigger.gesture) == nil {
+                    Text("Unsupported (\(trigger.gesture.typeName))").tag(GestureKind?.none)
+                }
+            }
+            .accessibilityIdentifier("gesture")
+            GestureParameters(gesture: $trigger.gesture)
+            if let minimum = GestureKind(trigger.gesture)?.minimumFingers, trigger.fingers < minimum {
+                Label("This gesture needs at least \(minimum) fingers.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+            }
+        }
+    }
+
+    private var zoneModeHelp: String {
+        switch trigger.zoneMode {
+        case .start: "Every finger starts inside the zone; movement may leave it."
+        case .stay: "Every finger stays inside the zone for the whole gesture."
+        case .centroid: "The middle point of the fingers is inside the zone when they settle."
+        }
+    }
+
+    private var currentZone: Zone? {
+        ZoneLookup.zone(trigger.zoneID, in: zones)
+    }
+
+    /// The zone menu's value.
+    enum ZoneChoice: Hashable {
+        case wholePad
+        case preset(ZonePreset)
+        case custom(UUID)
+    }
+
+    private var zoneSelection: Binding<ZoneChoice> {
+        Binding(
+            get: {
+                guard let zone = currentZone else { return .wholePad }
+                if let preset = zone.builtInPreset { return .preset(preset) }
+                return .custom(zone.id)
+            },
+            set: { choice in
+                switch choice {
+                case .wholePad: trigger.zoneID = nil
+                case .preset(let preset):
+                    // A preset that is not declared is added by name when the rule is saved.
+                    trigger.zoneID =
+                        zones.first { $0.builtInPreset == preset }?.id ?? EditorZones.presetID(preset)
+                case .custom(let id): trigger.zoneID = id
+                }
+            })
+    }
+
+    private var gestureKind: Binding<GestureKind?> {
+        Binding(
+            get: { GestureKind(trigger.gesture) },
+            set: { kind in
+                guard let kind, kind != GestureKind(trigger.gesture) else { return }
+                trigger.gesture = kind.gesture(from: trigger.gesture)
+                if trigger.fingers < kind.minimumFingers { trigger.fingers = kind.minimumFingers }
+            })
+    }
+}
+
+/// The parameters of the chosen gesture (docs/07 §3.2 item 5).
+struct GestureParameters: View {
+    @Binding var gesture: ConfigModel.Gesture
+
+    var body: some View {
+        switch gesture {
+        case .swipe(let direction):
+            DirectionCompass(direction: Binding(get: { direction }, set: { gesture = .swipe(direction: $0) }))
+        case .edgeSwipe(let edge, let direction):
+            Picker(
+                "Edge", selection: Binding(get: { edge }, set: { gesture = .edgeSwipe(edge: $0, direction: direction) })
+            ) {
+                ForEach(ConfigModel.Edge.allCases, id: \.self) { Text(RulePresentation.title($0.rawValue)).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            DirectionCompass(
+                direction: Binding(get: { direction }, set: { gesture = .edgeSwipe(edge: edge, direction: $0) }))
+        case .slide(let axis, let invert):
+            Picker("Axis", selection: Binding(get: { axis }, set: { gesture = .slide(axis: $0, invert: invert) })) {
+                Text("Vertical ↕").tag(ConfigModel.Axis.vertical)
+                Text("Horizontal ↔").tag(ConfigModel.Axis.horizontal)
+            }
+            .pickerStyle(.segmented)
+            Toggle("Invert", isOn: Binding(get: { invert }, set: { gesture = .slide(axis: axis, invert: $0) }))
+        case .pinch(let direction, let continuous):
+            Picker(
+                "Direction",
+                selection: Binding(get: { direction }, set: { gesture = .pinch(direction: $0, continuous: continuous) })
+            ) {
+                Text("In").tag(PinchDirection.inward)
+                Text("Out").tag(PinchDirection.outward)
+            }
+            .pickerStyle(.segmented)
+            Toggle(
+                "Continuous",
+                isOn: Binding(get: { continuous }, set: { gesture = .pinch(direction: direction, continuous: $0) }))
+        case .rotate(let direction, let continuous):
+            Picker(
+                "Direction",
+                selection: Binding(
+                    get: { direction }, set: { gesture = .rotate(direction: $0, continuous: continuous) })
+            ) {
+                Text("Clockwise ↻").tag(RotateDirection.clockwise)
+                Text("Counter-clockwise ↺").tag(RotateDirection.counterClockwise)
+            }
+            .pickerStyle(.segmented)
+            Toggle(
+                "Continuous",
+                isOn: Binding(get: { continuous }, set: { gesture = .rotate(direction: direction, continuous: $0) }))
+        case .tipTap(let side):
+            Picker("Side", selection: Binding(get: { side }, set: { gesture = .tipTap(side: $0) })) {
+                Text("Left").tag(Side.left)
+                Text("Right").tag(Side.right)
+            }
+            .pickerStyle(.segmented)
+        case .longPress(let interval):
+            Toggle(
+                "Repeat while held",
+                isOn: Binding(get: { interval != nil }, set: { gesture = .longPress(repeatIntervalMs: $0 ? 300 : nil) })
+            )
+            if let interval {
+                Stepper(
+                    value: Binding(get: { interval }, set: { gesture = .longPress(repeatIntervalMs: $0) }),
+                    in: 50...5000, step: 50
+                ) {
+                    LabeledContent("Repeat every", value: "\(interval) ms")
+                }
+            }
+        case .tap, .doubleTap, .unsupported:
+            EmptyView()
+        }
+    }
+}
+
+/// An 8-way arrow compass; the diagonals make a swipe 8-way (docs/07 §3.2).
+struct DirectionCompass: View {
+    @Binding var direction: Direction
+    private let grid: [[Direction?]] = [
+        [.upLeft, .up, .upRight], [.left, nil, .right], [.downLeft, .down, .downRight],
+    ]
+
+    var body: some View {
+        LabeledContent("Direction") {
+            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                ForEach(0..<3, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<3, id: \.self) { column in
+                            if let value = grid[row][column] {
+                                Button {
+                                    direction = value
+                                } label: {
+                                    Image(systemName: RulePresentation.symbol(.swipe(direction: value)))
+                                        .frame(width: 22, height: 22)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(direction == value ? .accentColor : nil)
+                                .background(
+                                    direction == value ? Color.accentColor.opacity(0.25) : .clear,
+                                    in: .rect(cornerRadius: 6)
+                                )
+                                .accessibilityLabel(Text(RulePresentation.title(value.rawValue)))
+                                .accessibilityAddTraits(direction == value ? .isSelected : [])
+                            } else {
+                                Image(systemName: "hand.point.up.left")
+                                    .frame(width: 22, height: 22)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Direction"))
+    }
+}
+
+/// Zone IDs for presets that are not declared in the file yet.
+enum EditorZones {
+    /// The ID a preset gets when a rule names it (docs/06 §8).
+    static func presetID(_ preset: ZonePreset) -> UUID {
+        ZoneLookup.presetID(preset)
+    }
+}
+
+#Preview("Trigger") {
+    @Previewable @State var trigger = Trigger(
+        fingers: 2, zoneID: Zone.preset(.rightEdge).id, gesture: .swipe(direction: .up))
+    Form {
+        TriggerSection(trigger: $trigger, zones: [Zone.preset(.rightEdge)])
+    }
+    .formStyle(.grouped)
+    .environment(PreviewData.context())
+    .frame(width: 480, height: 520)
+}

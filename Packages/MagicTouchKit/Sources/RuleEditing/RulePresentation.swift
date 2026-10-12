@@ -13,7 +13,7 @@ public enum RulePresentation {
     /// The zone's name, or `nil` for the Whole Pad.
     public static func zoneName(_ zoneID: UUID?, zones: [Zone]) -> String? {
         guard let zoneID else { return nil }
-        return zones.first { $0.id == zoneID }?.name ?? "?"
+        return ZoneLookup.zone(zoneID, in: zones)?.name ?? "?"
     }
 
     /// A short glyph for a gesture: `tap`, `2×tap`, `hold`, `↑`, `⇥↑`, `↕`, `pinch in`, `↻`, `tip ←`.

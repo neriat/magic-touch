@@ -136,7 +136,7 @@ public struct RuleWriter: Sendable {
         var members = raw
         members["fingers"] = .number(Double(trigger.fingers))
         if loaded?.zoneID != trigger.zoneID || loaded == nil {
-            let zone = trigger.zoneID.flatMap { id in config.zones.first { $0.id == id } }
+            let zone = ZoneLookup.zone(trigger.zoneID, in: config.zones)
             let byID =
                 members["zoneID"] != nil || (members["zone"] == nil && style.usesZoneIDs)
             if let zone {
