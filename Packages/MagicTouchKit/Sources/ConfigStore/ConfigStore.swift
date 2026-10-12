@@ -180,6 +180,27 @@ public final class ConfigStore {
         try Self.atomicWrite(data, to: url)
     }
 
+    /// The file changed on disk after the editor read it.
+    public struct ChangedOnDisk: Error, CustomStringConvertible {
+        /// A message for the editor.
+        public var description: String { "config.json changed on disk; the edit was not saved" }
+    }
+
+    /// Saves an edit the user made in the app (docs/06 §1.2): backs up the file as it is now,
+    /// writes `data` atomically and reloads at once, so the runtime and the editor see the
+    /// change without waiting for the file watcher. When `expected` is given and the file no
+    /// longer has that content (an external edit raced the GUI), nothing is written.
+    @discardableResult
+    public func saveEdit(_ data: Data, expected: Data? = nil) throws -> ConfigUpdate? {
+        guard allowsWriting else { throw CocoaError(.fileWriteNoPermission) }
+        let current = try? Data(contentsOf: url)
+        if let expected, current != expected { throw ChangedOnDisk() }
+        if let current { backUp(current) }
+        try write(data)
+        logger.notice("Saved an edit from the rule editor (\(data.count) bytes)")
+        return reload()
+    }
+
     /// Writes `config` in the verbose form.
     public func save(_ config: MagicTouchConfig) throws {
         try write(try ConfigWriter.encode(config))
