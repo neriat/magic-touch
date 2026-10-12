@@ -293,3 +293,41 @@ public actor GestureEngine {
 - **Clock:** `EngineClock` is a protocol. Tests use a `ManualClock`, and replay uses the frame timestamps.
 - **`CompiledRuleSet`:** Rules are precompiled whenever the config changes. Precompiling resolves zone references, merges thresholds (global, then rule), indexes rules by finger count, and precomputes scores.
 - **Dry run:** `context.dryRun` (global) or `rule.dryRun` marks `GestureEvent.dryRun = true`. The dispatcher skips execution, but logs the event and shows it in the HUD and Playground. Suppression still applies in dry run, so testing feels realistic.
+
+## 11. Implementation notes (M2)
+
+M2 implements §1–8 and §10 for tap, double-tap, long-press, swipe and edge-swipe. Slide, pinch, rotate and tip-tap rules compile as invalid ("not supported yet") until M5. `ConflictAnalyzer` (§9) moves to M4. Where the code settles a question the sections above leave open, it does this:
+
+**Sessions and counting (§2–3)**
+- A session lives while at least one *counted* contact is down. Palms and contacts in the bottom ignore margin neither open nor hold a session; they stay excluded, by touch ID, until they lift. A palm resting on the pad therefore does not stop taps from ending.
+- A contact is a palm if `size > palmSizeThreshold` or `majorAxis > palmAxisThreshold` (new key, default 30 mm). A finger that grows into a palm stops counting. `edgeIgnoreMargin` is a `Thresholds` key (default 0). Both checks are off when `Settings.palmRejection` is off.
+- A timed-out session (no frame for 250 ms) ends at the time of its last frame.
+- When the settled count **drops** (fingers lifting), recognizers that tolerate lifting keep running: taps, an armed `.onLift` swipe and a recognized long-press. Other `.possible` recognizers fail with `fingerCountChanged`.
+- Tap-family candidates are selected against `maxFingerCount`: first at the first settle, again whenever the maximum grows (the old ones fail with `fingerCountChanged`), and at session end for taps that lift before settling.
+- `ignoreAfterTyping` comes from `Settings.ignoreAfterTypingMs`; `EngineContext.lastKeyDown` is in the frame timebase.
+
+**Recognizers (§5)**
+- `update` and `sessionEnded` return at most one `RecognizerSignal?` (a continuous recognizer folds several steps into one `.step(n)`). Recognizers also report `toleratesLift`.
+- `FailReason.tooShort` carries a unit (`seconds` or `distance`). Summaries read like "moved 6% > 3%", "took 250 ms > 200 ms", "held 300 ms < 500 ms".
+- Swipe: a **cardinal** direction is a 4-way swipe (ratio test); a **diagonal** direction is an 8-way swipe (±22.5° sector). Distance and `swipeMaxDuration` are measured from the moment the settled count was first reached, so movement during the settle window counts. Crossing the distance after `swipeMaxDuration` fails with `tooSlow`.
+- Edge-swipe: the band test (`edgeWidth`, short-axis units) runs at candidate selection. A session that starts outside the band never makes the rule a candidate (`notAtEdge`).
+- Long-press is timed from the settle. Repeats stop while the finger count differs from the trigger's or the fingers move more than `tapMaxMovement`.
+- Double-tap: the second tap must **start** within `doubleTapInterval` of the first tap's lift. "Centroid" is the mean start position of the tap's contacts. A pending first tap never expires while a session is in progress on that device.
+
+**Zones (§4)**
+- Boundaries are inclusive at the start and exclusive at the end. An edge that lies on the pad border is open-ended, because contacts at the border can read slightly outside 0…1 (03 §8).
+- Up to 64 zones are tracked (one bit each); `.stay` fails with `leftZone` as soon as any counted contact is outside the zone.
+
+**Arbitration and claims (§6–7)**
+- Candidates are kept sorted by score (ties by rule order). The highest-scored active candidate decides: if it recognized, it wins; if it is still possible, everything below waits. Tap deferral (§6.3) is this same rule, with an armed double-tap as the higher candidate that is still possible after the session ends. A deferred tap fires when its double-tap expires or fails, and is dropped (`deferralCancelled`) when the double-tap completes.
+- `suppressClicks` is set for 1- and 2-finger tap-family winners (tap-to-click makes no click for 3+ fingers). Reading the system tap-to-click setting arrives with the event tap (M5). A click-suppressing claim clears 150 ms after the session ends, to cover the tap-to-click pair; other claims clear after 100 ms.
+- `claimEarly: true` on a swipe claims (scroll and gestures) when the rule is the top candidate at settle.
+- Replacing the rule set during a session makes the rest of that session ignored; the new rules apply from the next session.
+- A rule whose profile does not exist runs in the profile named "Default" (or a synthetic global one). Rules with an invalid finger count or a missing zone are skipped and listed as `invalid` in the snapshot.
+
+**API (§10)**
+- `GestureEngine.init(clock:executorQueue:autoTick:)`: tests pass `autoTick: false` and call `tick(now:)` themselves. `process(_:)` and `tick(now:)` also return the outputs they produced (`@discardableResult`).
+- `EngineContext.devices` holds each device's aspect ratio and built-in flag (`DeviceTraits`); unknown devices use 16:10.
+- Ticks use `clock.now` plus the offset to the latest frame's timestamp, so any clock lines up with the MultitouchSupport timebase.
+- `EngineOutput.snapshot` carries the NOW values (settled and maximum count, centroid, translation, spread ratio, duration, start zones, claim), the candidates (state, progress, fire count, waiting flag) and the excluded rules with an `ExclusionReason`. `EngineOutput.diagnostic` reports session start and end, candidate failures, claims and deferrals.
+- Test support lives in the `EngineTestSupport` target (not in the product): `TouchScript` and `EngineHarness` (docs/11 §2).
