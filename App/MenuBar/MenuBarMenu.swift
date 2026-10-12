@@ -1,25 +1,85 @@
+import MagicTouchRuntime
 import SwiftUI
 
-/// The contents of the menu-bar extra (docs/07 §9.1).
-///
-/// M0 ships only "Open Magic Touch…" and "Quit Magic Touch". The other items arrive with
-/// the features they control.
+/// The v1.0 menu (docs/07 §0.2).
 struct MenuBarMenu: View {
+    @Environment(AppCoordinator.self) private var coordinator
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open Magic Touch…") {
-            Log.app.info("Opening the main window from the menu bar")
-            NSApp.activate()
-            openWindow(id: WindowID.main)
+        let runtime = coordinator.runtime
+        Toggle("Enabled", isOn: Binding(get: { runtime.isEnabled }, set: { runtime.setEnabled($0) }))
+            .keyboardShortcut("e")
+        Menu("Pause") {
+            Button("For 15 Minutes") { runtime.pause(until: Date().addingTimeInterval(15 * 60)) }
+            Button("For 1 Hour") { runtime.pause(until: Date().addingTimeInterval(60 * 60)) }
+            Button("Until Tomorrow") {
+                let tomorrow = Calendar.current.startOfDay(for: Date().addingTimeInterval(24 * 60 * 60))
+                runtime.pause(until: tomorrow)
+            }
+            if runtime.isPaused {
+                Divider()
+                Button("Resume") { runtime.pause(until: nil) }
+            }
         }
-        .keyboardShortcut("o")
+        Toggle(
+            "Dry Run (log gestures, don't run actions)",
+            isOn: Binding(get: { runtime.menuDryRun }, set: { runtime.setDryRun($0) }))
 
         Divider()
 
-        Button("Quit Magic Touch") {
-            NSApp.terminate(nil)
+        Menu("Recent") {
+            if runtime.recentTriggers.isEmpty {
+                Text("No gestures yet")
+            }
+            ForEach(runtime.recentTriggers.prefix(5)) { record in
+                Text(recentTitle(record))
+            }
+            Divider()
+            Button("Show Log…") { coordinator.showLog() }
         }
-        .keyboardShortcut("q")
+        if !runtime.issues.isEmpty {
+            Menu("⚠ Issues (\(runtime.issues.count))") {
+                ForEach(runtime.issues) { issue in
+                    Button(issue.message) { coordinator.fix(issue) }
+                }
+            }
+        }
+
+        Divider()
+
+        Button("Open Config") { coordinator.openConfig() }
+            .keyboardShortcut("o")
+        Button("Reveal Config in Finder") { coordinator.revealConfig() }
+        Button("Reload Config") { runtime.reloadConfig() }
+            .keyboardShortcut("r")
+        Button("Show Log") { coordinator.showLog() }
+            .keyboardShortcut("l")
+        Button("Live View…") {
+            NSApp.activate()
+            openWindow(id: WindowID.liveView)
+        }
+        .keyboardShortcut("l", modifiers: [.command, .shift])
+
+        Divider()
+
+        Toggle(
+            "Launch at Login",
+            isOn: Binding(get: { coordinator.launchesAtLogin }, set: { coordinator.setLaunchAtLogin($0) }))
+        Button("Check for Updates…") {}
+            .disabled(true)  // Sparkle arrives in M6.
+        Button("About Magic Touch") {
+            NSApp.activate()
+            NSApp.orderFrontStandardAboutPanel(nil)
+        }
+        Button("Quit Magic Touch") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+
+    /// "Middle Click — 3-finger tap — 2s ago (dry run)".
+    private func recentTitle(_ record: TriggerRecord) -> String {
+        let ago = RelativeDateTimeFormatter().localizedString(for: record.date, relativeTo: Date())
+        let suffix = record.dryRun ? " " + String(localized: "(dry run)") : (record.ok ? "" : " ⚠")
+        return "\(record.ruleName) — \(record.gesture) — \(ago)\(suffix)"
     }
 }

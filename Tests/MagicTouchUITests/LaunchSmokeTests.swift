@@ -1,14 +1,16 @@
 import XCTest
 
-/// UI smoke tests (docs/11 §1).
+/// UI smoke tests (docs/11 §1). With `--uitest` the app uses a fake touch source and a
+/// temporary config folder, and never prompts for permissions.
 final class LaunchSmokeTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
-    /// The app launches as a menu-bar app, and the menu-bar extra opens the main window.
+    /// The app launches as a menu-bar agent with no window, and the v1.0 menu lists its items
+    /// (docs/07 §0.2).
     @MainActor
-    func testMenuBarOpensMainWindow() {
+    func testMenuBarShowsTheV1Menu() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest"]
         app.launch()
@@ -21,21 +23,15 @@ final class LaunchSmokeTests: XCTestCase {
         XCTAssertTrue(statusItem.waitForExistence(timeout: 5), "The menu-bar extra should exist")
         statusItem.click()
 
-        let openItem = app.menuItems["Open Magic Touch…"]
-        XCTAssertTrue(openItem.waitForExistence(timeout: 5))
-        // Clicking an item of a status-item menu is unreliable in XCUITest; the open menu
-        // honors the item's key equivalent instead.
-        app.typeKey("o", modifierFlags: .command)
-
-        // The window title follows the selected section, so match the first window.
-        let mainWindow = app.windows.firstMatch
-        XCTAssertTrue(mainWindow.waitForExistence(timeout: 5), "The main window should open")
-        XCTAssertTrue(mainWindow.outlines.staticTexts["Rules"].exists, "The sidebar should list Rules")
+        for title in ["Enabled", "Pause", "Recent", "Open Config", "Reload Config", "Live View…", "Quit Magic Touch"] {
+            XCTAssertTrue(app.menuItems[title].waitForExistence(timeout: 5), "The menu should list \(title)")
+        }
+        app.typeKey(.escape, modifierFlags: [])
     }
 
-    /// The Playground shows the trackpad mirror with the idle hint (docs/08 §2).
+    /// Live View… opens the frozen M1 trackpad mirror (docs/07 §0.2, docs/08 §2).
     @MainActor
-    func testPlaygroundShowsTheMirror() {
+    func testLiveViewShowsTheMirror() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest"]
         app.launch()
@@ -44,18 +40,16 @@ final class LaunchSmokeTests: XCTestCase {
         let statusItem = app.statusItems.firstMatch
         XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
         statusItem.click()
-        XCTAssertTrue(app.menuItems["Open Magic Touch…"].waitForExistence(timeout: 5))
-        app.typeKey("o", modifierFlags: .command)
+        XCTAssertTrue(app.menuItems["Live View…"].waitForExistence(timeout: 5))
+        // Clicking an item of a status-item menu is unreliable in XCUITest; the open menu
+        // honors the item's key equivalent instead.
+        app.typeKey("l", modifierFlags: [.command, .shift])
 
-        let mainWindow = app.windows.firstMatch
-        XCTAssertTrue(mainWindow.waitForExistence(timeout: 5))
-        let playground = mainWindow.outlines.staticTexts["Playground"]
-        XCTAssertTrue(playground.waitForExistence(timeout: 5))
-        playground.click()
-
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 5), "The Live View window should open")
         XCTAssertTrue(
-            mainWindow.staticTexts["Touch the trackpad"].waitForExistence(timeout: 5),
+            window.staticTexts["Touch the trackpad"].waitForExistence(timeout: 5),
             "The idle mirror should invite the user to touch the trackpad")
-        XCTAssertTrue(mainWindow.staticTexts["playground.stats"].exists, "The header should show fps and drops")
+        XCTAssertTrue(window.staticTexts["playground.stats"].exists, "The header should show fps and drops")
     }
 }
