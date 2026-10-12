@@ -1,0 +1,146 @@
+import ConfigModel
+import Foundation
+import Testing
+import TouchScript
+
+@testable import MTCtlCore
+
+// MARK: - Arguments
+
+@Test func argumentsParseFlagsOptionsAndPositionals() throws {
+    let parsed = try ParsedArguments.parse(
+        ["3-finger tap", "--zone", "Left Edge", "--execute", "--at=0.2,0.3"], flags: ["execute", "json"],
+        options: ["zone", "at"], maxPositionals: 1)
+    #expect(parsed.positionals == ["3-finger tap"])
+    #expect(parsed.has("execute") && !parsed.has("json"))
+    #expect(parsed.value("zone") == "Left Edge")
+    #expect(parsed.value("at") == "0.2,0.3")
+}
+
+@Test func argumentErrorsAreClear() {
+    #expect(throws: CommandFailure("unknown option --bogus")) {
+        try ParsedArguments.parse(["--bogus"], flags: [], options: [], maxPositionals: 0)
+    }
+    #expect(throws: CommandFailure("--zone needs a value")) {
+        try ParsedArguments.parse(["--zone"], flags: [], options: ["zone"], maxPositionals: 0)
+    }
+    #expect(throws: CommandFailure("unexpected argument(s): b")) {
+        try ParsedArguments.parse(["a", "b"], flags: [], options: [], maxPositionals: 1)
+    }
+    #expect(throws: CommandFailure("--json does not take a value")) {
+        try ParsedArguments.parse(["--json=1"], flags: ["json"], options: [], maxPositionals: 0)
+    }
+}
+
+@Test func durationsAndPointsParse() throws {
+    #expect(try ParsedArguments.duration("2s") == 2)
+    #expect(try ParsedArguments.duration("30ms") == 0.03)
+    #expect(try ParsedArguments.duration("1.5") == 1.5)
+    #expect(try ParsedArguments.duration("1m") == 60)
+    #expect(throws: CommandFailure.self) { try ParsedArguments.duration("soon") }
+    let point = try ParsedArguments.point("0.25, 0.75")
+    #expect(point.0 == 0.25 && point.1 == 0.75)
+    #expect(throws: CommandFailure.self) { try ParsedArguments.point("1.5,0") }
+}
+
+// MARK: - Gesture phrases
+
+@Test func phrasesParse() throws {
+    #expect(try GesturePhrase(parsing: "3-finger tap") == GesturePhrase(fingers: 3, motion: .tap))
+    #expect(try GesturePhrase(parsing: "2 fingers double-tap").motion == .doubleTap)
+    #expect(try GesturePhrase(parsing: "2-finger double tap").motion == .doubleTap)
+    #expect(try GesturePhrase(parsing: "1-finger long-press").motion == .longPress)
+    #expect(try GesturePhrase(parsing: "4-finger swipe up").motion == .swipe(.up))
+    #expect(try GesturePhrase(parsing: "4-Finger Swipe Up-Left").motion == .swipe(.upLeft))
+    #expect(try GesturePhrase(parsing: "3-finger swipe downright").motion == .swipe(.downRight))
+    #expect(
+        try GesturePhrase(parsing: "2-finger edge-swipe from right going left").motion
+            == .edgeSwipe(edge: .right, direction: .left))
+    #expect(try GesturePhrase(parsing: "2-finger edge-swipe from bottom").motion == .edgeSwipe(edge: .bottom, direction: .up))
+    #expect(try GesturePhrase(parsing: "2-finger slide up 25%").motion == .slide(.up, distance: 0.25))
+}
+
+@Test(arguments: [
+    "tap", "6-finger tap", "3-finger", "3-finger wiggle", "4-finger swipe", "4-finger swipe sideways",
+    "3-finger tap now", "2-finger pinch out", "2-finger edge-swipe from middle", "2-finger slide up 300%",
+])
+func badPhrasesFail(_ phrase: String) {
+    #expect(throws: GesturePhrase.ParseError.self) { try GesturePhrase(parsing: phrase) }
+}
+
+@Test func phraseFramesFollowTheSpec() throws {
+    let tap = try GesturePhrase(parsing: "3-finger tap").script().frames()
+    #expect(tap.first?.touches.count == 3)
+    #expect(tap.last?.touches.isEmpty == true)
+    let duration = (tap.last?.timestamp ?? 0) - (tap.first?.timestamp ?? 0)
+    #expect(duration > 0.07 && duration < 0.11)
+
+    let swipe = try GesturePhrase(parsing: "4-finger swipe up").script(start: (0.5, 0.3)).frames()
+    let first = try #require(swipe.first?.touches.first?.position.y)
+    let moved = try #require(swipe.dropLast().last?.touches.first?.position.y)
+    #expect(abs(Double(moved - first) - 0.30) < 0.01)
+
+    let edge = try GesturePhrase(parsing: "2-finger edge-swipe from right going left").script().frames()
+    #expect(edge.first?.touches.allSatisfy { $0.position.x > 0.98 } == true)
+
+    let staggered = try GesturePhrase(parsing: "3-finger tap").script(options: .init(staggerMs: 30)).frames()
+    #expect(staggered.first?.touches.count == 1)
+}
+
+// MARK: - simulate options and actions
+
+@Test func simulateOptionsParse() throws {
+    let options = try SimulateCommand.parse([
+        "2-finger swipe up", "--zone", "Left Edge", "--config", "x.json", "--frontmost", "com.apple.Safari",
+        "--jitter", "0.003", "--stagger", "30ms", "--device", "magicTrackpad", "--execute", "--json",
+    ])
+    #expect(options.phrase == GesturePhrase(fingers: 2, motion: .swipe(.up)))
+    #expect(options.zone == "Left Edge" && options.configPath == "x.json" && options.frontmost == "com.apple.Safari")
+    #expect(options.jitter == 0.003 && options.staggerMs == 30 && options.device == .magicTrackpad)
+    #expect(options.execute && options.json)
+    #expect(throws: CommandFailure.self) { try SimulateCommand.parse(["3-finger tap", "--at", "0.5,0.5", "--zone", "x"]) }
+    #expect(throws: CommandFailure.self) { try SimulateCommand.parse([]) }
+}
+
+@Test func simulateStartsAtTheZoneCenter() throws {
+    let zone = Zone.preset(.leftEdge)
+    var options = try SimulateCommand.parse(["2-finger swipe up", "--zone", "left edge"])
+    let start = try SimulateCommand.startPoint(options, zones: [zone])
+    #expect(abs(start.0 - 0.1) < 1e-9 && abs(start.1 - 0.5) < 1e-9)
+    options.zone = "topLeft"
+    let corner = try SimulateCommand.startPoint(options, zones: [])
+    #expect(abs(corner.0 - 0.125) < 1e-9 && abs(corner.1 - 0.875) < 1e-9)
+    options.zone = "Nowhere"
+    #expect(throws: CommandFailure.self) { try SimulateCommand.startPoint(options, zones: [zone]) }
+}
+
+@Test func runActionParsesConfigStyleActions() throws {
+    #expect(
+        try RunActionCommand.parseAction(#"{"type":"keyShortcut","keys":"cmd+w"}"#)
+            == .keyShortcut(keyCode: 13, modifiers: [.cmd], display: "⌘W"))
+    #expect(
+        try RunActionCommand.parseAction(#"{"type":"mouseClick","button":"middle"}"#)
+            == .mouseClick(button: .middle, count: 1, modifiers: []))
+    #expect(throws: CommandFailure.self) { try RunActionCommand.parseAction(#"{"type":"mouseClick"}"#) }
+    #expect(throws: CommandFailure.self) { try RunActionCommand.parseAction("nope") }
+    #expect(RunActionCommand.requiresAccessibility(.window(command: .leftHalf)))
+    #expect(!RunActionCommand.requiresAccessibility(.system(command: .missionControl)))
+    #expect(!RunActionCommand.requiresAccessibility(.openApp(bundleID: "x", toggle: false)))
+}
+
+@Test func validateReportsBrokenConfigsWithExitCodeTwo() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "mt-ctl-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let good = folder.appending(path: "good.json")
+    let bad = folder.appending(path: "bad.json")
+    try Data(#"{"schemaVersion": 1, "rules": []}"#.utf8).write(to: good)
+    try Data(
+        #"{"schemaVersion": 1, "rules": [{"name": "X", "trigger": {"fingers": 9, "gesture": "tap"}, "action": "none"}]}"#
+            .utf8
+    ).write(to: bad)
+    #expect(await MTCtl.run(["validate", good.path, "--json"]) == 0)
+    #expect(await MTCtl.run(["validate", bad.path, "--json"]) == 2)
+    #expect(await MTCtl.run(["validate", folder.appending(path: "missing.json").path]) == 1)
+    #expect(await MTCtl.run(["bogus"]) == 1)
+}
