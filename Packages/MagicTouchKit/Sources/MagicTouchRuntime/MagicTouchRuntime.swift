@@ -47,7 +47,7 @@ public final class MagicTouchRuntime {
     /// The event tap that swallows what claimed sessions own (app only, docs/09 §3).
     @ObservationIgnored public let suppressor: EventSuppressor?
     /// A second claim the event tap honors: the debug simulation's engine publishes here
-    /// (docs/13 §8).
+    /// (docs/13 §9).
     @ObservationIgnored public let debugClaim = ClaimStateCell()
     /// The built-in gestures, read when the config loads (docs/09 §4).
     public internal(set) var systemGestures: [SystemGesture] = []

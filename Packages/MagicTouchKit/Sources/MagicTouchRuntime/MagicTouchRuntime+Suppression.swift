@@ -60,7 +60,7 @@ extension MagicTouchRuntime {
         starterDecisions = []
     }
 
-    // MARK: Debug simulation (docs/13 §8)
+    // MARK: Debug simulation (docs/13 §9)
 
     /// Plays `frames` in real time through a second engine that runs the config at `configURL`
     /// in dry run, while the event tap also honors that engine's claim (``debugClaim``). Lets

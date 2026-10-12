@@ -49,7 +49,7 @@ extension MagicTouchRuntime {
         /// Run the `EventSuppressor` event tap (the app does; docs/09 §3).
         public var suppressesEvents: Bool
         /// Publish the engine's claim into this cell instead of a new one (the app's debug
-        /// simulation, docs/13 §8).
+        /// simulation, docs/13 §9).
         public var claimCell: ClaimStateCell?
 
         /// Creates options.

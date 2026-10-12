@@ -2,7 +2,7 @@ import Foundation
 import GestureEngine
 import TouchCore
 
-/// A request to run a simulated gesture inside the running app (debug builds only; docs/13 §8):
+/// A request to run a simulated gesture inside the running app (debug builds only; docs/13 §9):
 /// `magictouch://debug/simulate?gesture=…&at=x,y&hold=ms&device=…&config=/abs/path.json`.
 ///
 /// `mtctl simulate --via-app` builds it; the app's Debug build turns it back into frames and

@@ -57,7 +57,7 @@ public struct RuntimeStatus: Sendable, Codable, Hashable {
         public var state: String
         /// How often macOS disabled the tap and it was re-enabled.
         public var reenabled: Int?
-        /// The debug simulation (docs/13 §8): `running`, `claimed`, `finished: …`.
+        /// The debug simulation (docs/13 §9): `running`, `claimed`, `finished: …`.
         public var debugSimulation: String?
 
         /// Creates the description.

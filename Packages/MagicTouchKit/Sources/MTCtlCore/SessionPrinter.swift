@@ -37,25 +37,33 @@ final class SessionPrinter {
         case .snapshot(let snapshot):
             if let id = snapshot.sessionID { snapshots[id] = snapshot }
         case .gesture(let event):
-            let number = sessionNumbers[event.sessionID] ?? 0
-            let at = sessionStarts[event.sessionID].map { Int(((event.timestamp - $0) * 1000).rounded()) }
-            if json {
-                var object: [String: Any] = ["event": "recognized", "session": number, "rule": event.ruleName]
-                if let at { object["atMs"] = at }
-                if case .continuousStep(let step) = event.kind { object["step"] = step }
-                Console.json(object)
-            } else {
-                let when = at.map { " at \($0)ms" } ?? ""
-                switch event.kind {
-                case .discrete: print("  ✔ \(pad(event.ruleName)) RECOGNIZED\(when)")
-                case .continuousBegan: print("  ✔ \(pad(event.ruleName)) BEGAN\(when)")
-                case .continuousStep(let step):
-                    print("  ↕ \(pad(event.ruleName)) step \(step > 0 ? "+" : "")\(step)\(when)")
-                case .continuousEnded: print("  ✔ \(pad(event.ruleName)) ENDED\(when)")
-                }
-            }
+            handle(event)
         case .diagnostic(let diagnostic):
             handle(diagnostic)
+        }
+    }
+
+    private func handle(_ event: GestureEvent) {
+        let number = sessionNumbers[event.sessionID] ?? 0
+        let at = sessionStarts[event.sessionID].map { Int(((event.timestamp - $0) * 1000).rounded()) }
+        if json {
+            var object: [String: Any] = ["event": "recognized", "session": number, "rule": event.ruleName]
+            if let at { object["atMs"] = at }
+            switch event.kind {
+            case .discrete: break
+            case .continuousBegan: object["phase"] = "began"
+            case .continuousStep(let step): object["step"] = step
+            case .continuousEnded: object["phase"] = "ended"
+            }
+            Console.json(object)
+            return
+        }
+        let when = at.map { " at \($0)ms" } ?? ""
+        switch event.kind {
+        case .discrete: print("  ✔ \(pad(event.ruleName)) RECOGNIZED\(when)")
+        case .continuousBegan: print("  ✔ \(pad(event.ruleName)) BEGAN\(when)")
+        case .continuousStep(let step): print("  ↕ \(pad(event.ruleName)) step \(step > 0 ? "+" : "")\(step)\(when)")
+        case .continuousEnded: print("  ✔ \(pad(event.ruleName)) ENDED\(when)")
         }
     }
 
