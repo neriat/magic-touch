@@ -1,6 +1,56 @@
 # 07 — UI / UX
 
-## 1. App shape
+> **Scope note.** Only **§0** is part of v1.0. Everything from §1 onward describes the **Phase 2 GUI**, which is deferred until the headless core works ([12](12-roadmap.md#phase-2--gui-optional-after-10)). Do not build §1–§10 unless a milestone explicitly asks for it.
+
+## 0. v1.0 user interface: menu bar and HUD
+
+In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window. The config file is the interface for defining rules, and the menu bar gives control and visibility.
+
+### 0.1 Menu bar icon
+- A template SF Symbol: `hand.point.up.left` when enabled, and `hand.raised.slash` when paused or disabled.
+- A small ⚠︎ badge when `activity.issues` is not empty.
+- For 0.5 s after a rule fires, the icon briefly switches to `hand.point.up.left.fill`. This is a lightweight "it fired" signal even with the HUD off. It respects Reduce Motion.
+
+### 0.2 Menu (`MenuBarExtra`, `.menu` style)
+
+```
+✓ Enabled                               ⌘E
+  Pause                                ▸  For 15 Minutes / For 1 Hour / Until Tomorrow / Resume
+  Dry Run (log gestures, don't run actions)
+──────────────
+  Recent                               ▸  Middle Click — 3-finger tap — 2s ago
+                                          Volume Strip — 2-finger slide — 1m ago
+                                          (Show Log…)
+  ⚠ Issues (2)                         ▸  Accessibility not granted…        → opens System Settings
+                                          Config: 1 invalid rule…           → opens config in editor
+──────────────
+  Open Config                          ⌘O   (opens config.json in the default JSON editor)
+  Reveal Config in Finder
+  Reload Config                        ⌘R
+  Show Log                             ⌘L   (opens magictouch.log in Console.app)
+  Live View…                                (the frozen M1 finger view window)
+──────────────
+  Launch at Login                           (checkmark; SMAppService)
+  Check for Updates…
+  About Magic Touch
+  Quit Magic Touch                     ⌘Q
+```
+
+- "Issues" is shown only when there are issues. Each item runs its fix action.
+- "Recent" lists the last 5 triggers. Dry-run triggers are marked "(dry run)".
+- The Live View window is the only window in v1.0. Opening it temporarily switches the activation policy to `.regular` and switches back when it closes.
+
+### 0.3 HUD
+- The optional on-screen toast described in §8. It is enabled by default with `settings.hud.enabled`.
+- It confirms that a gesture fired, which is especially useful while the user is learning their rules.
+- The continuous variant (level bar for volume) is included when `adjust` lands in M4.
+
+### 0.4 Notifications
+On first launch, the app posts one user notification: "Magic Touch is running. Edit your gestures in config.json." Clicking it opens the config. Later problems do not use notifications; they go to Issues in the menu.
+
+---
+
+## 1. App shape (Phase 2)
 
 - **Menu-bar-first.** The app runs with `LSUIElement = YES` (activation policy `.accessory`).
   - Opening the main window switches the policy to `.regular`, so the app gets a Dock icon and a main menu while the window is open. Closing the last window switches back.

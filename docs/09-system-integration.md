@@ -8,11 +8,27 @@
 | **Input Monitoring** (optional) | A listen-only keyboard tap for "ignore after typing". Also a fallback if a future macOS gates MultitouchSupport | `IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)` | `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`. Then `…?Privacy_ListenEvent` |
 | **Automation** (per target app) | AppleScript actions | Not queryable up front. Handle error `-1743` | Prompted by the system on first use. Deep link `…?Privacy_Automation` |
 
-`PermissionCenter` (`@MainActor @Observable`):
+`PermissionCenter` (in `SystemIntegration`, used by `MagicTouchRuntime`):
 - Publishes `accessibility`, `inputMonitoring: PermissionStatus`.
-- Refreshes on `NSApplication.didBecomeActiveNotification`, and every 2 s while the Permissions or Onboarding UI is visible.
-- When Accessibility changes to granted, it starts the event tap without needing a relaunch. On recent macOS the trust state sometimes needs a relaunch; if `CGEvent.tapCreate` returns nil while trusted, show "Relaunch to finish enabling" with a **Relaunch** button.
-- **Development note:** each new debug build has a new code signature, which revokes Accessibility. Document the fix in CONTRIBUTING: sign debug builds with a stable "Apple Development" identity, and reset with `tccutil reset Accessibility com.magictouch.app` when needed.
+- Refreshes on `NSApplication.didBecomeActiveNotification`, every 5 s while any permission is missing, and on demand (`mtctl doctor`).
+- When Accessibility changes to granted, it starts the event tap without needing a relaunch, and clears the issue. On recent macOS the trust state sometimes needs a relaunch. If `CGEvent.tapCreate` returns nil while trusted, the issue becomes "Relaunch to finish enabling", with a Relaunch item in the menu.
+- Missing permissions are **issues, not blockers**. The engine still runs and logs gestures. Actions that need the permission are skipped with `missingPermission`, and the log says so.
+
+### 1.1 First launch (v1.0)
+There is no wizard in v1.0; that is Phase 2. On first launch the app:
+1. Writes the default config if none exists ([01 §4](01-product.md#4-starter-pack-default-config)).
+2. Calls `AXIsProcessTrustedWithOptions` with the prompt option once, which shows the system Accessibility prompt.
+3. Posts the notification "Magic Touch is running. Edit your gestures in config.json" ([07 §0.4](07-ui-ux.md#04-notifications)).
+4. Logs a summary: config path, rule count, devices found, and permission state.
+
+`mtctl doctor` is the self-service check for everything else.
+
+### 1.2 Stable signing for development (important)
+macOS ties the Accessibility grant to the app's code signature. **Ad-hoc signed builds** (the M0 default when no team is configured) get a new signature on every build, so **the Accessibility grant is lost after every rebuild**. Gestures then silently stop posting events. Fix:
+- **Preferred:** sign Debug builds with a stable identity. Use an Apple Development certificate (`MT_TEAM_ID`), or a **local self-signed code-signing certificate**. `make dev-cert` creates one named "Magic Touch Dev" in the login keychain with `security` and `certtool`/`openssl`, and the build uses it automatically when present.
+- `mtctl doctor` warns when the running app is ad-hoc signed: "Accessibility will reset on every rebuild — run `make dev-cert`."
+- To start clean: `tccutil reset Accessibility com.magictouch.app`.
+- Document all of this in CONTRIBUTING.
 
 ## 2. Info.plist and entitlements
 
