@@ -14,11 +14,15 @@ struct MainWindow: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } content: {
-            RulesListView()
-                .navigationSplitViewColumnWidth(min: 300, ideal: 360)
+            Group {
+                if context.sidebar == .zones { ZonesListView() } else { RulesListView() }
+            }
+            .navigationSplitViewColumnWidth(min: 260, ideal: 340)
         } detail: {
-            DetailView()
-                .navigationSplitViewColumnWidth(min: 420, ideal: 520)
+            Group {
+                if context.sidebar == .zones { ZoneDetailView() } else { DetailView() }
+            }
+            .navigationSplitViewColumnWidth(min: 420, ideal: 560)
         }
         .searchable(text: $context.search, placement: .toolbar, prompt: Text("Search rules"))
         .toolbar { MainToolbar() }
@@ -134,6 +138,10 @@ struct SidebarView: View {
                 Label("Rules", systemImage: "hand.point.up.left")
                     .badge(context.snapshot?.entries.count ?? 0)
                     .tag(SidebarItem.allRules)
+                Label("Zones", systemImage: "rectangle.split.3x1")
+                    .badge(context.zones.count)
+                    .tag(SidebarItem.zones)
+                    .accessibilityIdentifier("sidebarZones")
             }
             Section("Profiles") {
                 ForEach(context.profiles) { profile in

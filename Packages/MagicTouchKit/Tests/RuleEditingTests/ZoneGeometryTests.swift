@@ -73,6 +73,14 @@ private func approx(_ lhs: NormRect, _ rhs: NormRect) -> Bool {
         #expect(ZoneHitTesting.drawOrder([knob, edge, half], selected: half.id).last?.name == "Left Half")
     }
 
+    @Test func labelsMoveToTheBottomWhenAZoneAboveCoversTheirCorner() {
+        let top = Zone(name: "Top Edge", rect: ZonePreset.topEdge.rect, color: "#64D2FF")
+        let left = Zone(name: "Left Edge", rect: ZonePreset.leftEdge.rect, color: "#30D158")
+        let order = ZoneHitTesting.drawOrder([edge, left, top, knob], selected: nil)
+        #expect(ZoneHitTesting.labelsAtBottom(order) == [edge.id, left.id])
+        #expect(ZoneHitTesting.labelsAtBottom(ZoneHitTesting.drawOrder([knob, half], selected: nil)).isEmpty)
+    }
+
     @Test func theTopmostZoneUnderThePointerIsHit() {
         let inKnob = mapping.viewPoint(NormPoint(x: 0.9, y: 0.5))
         #expect(ZoneHitTesting.hit(at: inKnob, zones: [edge, knob], selected: nil, mapping: mapping) == .zone(knob.id))
