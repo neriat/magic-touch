@@ -2,6 +2,7 @@ import ConfigModel
 import Foundation
 import GestureEngine
 import TouchCore
+import TouchScript
 
 /// Runs frames through a fresh ``GestureEngine`` with a ``ManualClock``, ticking every 16 ms
 /// between frames and for a while after the last one, and collects every output (docs/11 §2).

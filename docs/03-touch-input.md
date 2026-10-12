@@ -149,9 +149,9 @@ public struct DeviceInfo: Sendable, Identifiable, Hashable {
 }
 ```
 
-## 6. `mtdump` CLI (package executable)
+## 6. `mtctl dump` (formerly `mtdump`)
 
-`swift run mtdump [--device N] [--json] [--record out.mtrec] [--duration 10]`
+`mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10] [--list]` (`make dump`). M3 moved the M1 `mtdump` executable into `mtctl` unchanged ([13 §2](13-cli-and-verification.md#2-commands)).
 
 - It prints one line per frame: `t=… dev=… n=2 [#3 (0.81,0.42) v=(0.0,1.2) s=0.9] …`.
 - `--record` writes the `.mtrec` format defined in [08 §6](08-playground.md#6-recording-format).

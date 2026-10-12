@@ -4,21 +4,23 @@
     "%lld fps · %lld dropped" : {
       "extractionState" : "manual"
     },
-    "About" : {
-
-    },
+    "(dry run)" : {},
+    "About Magic Touch" : {},
     "All Devices" : {
       "extractionState" : "manual"
     },
-    "App" : {
-
-    },
+    "Check for Updates…" : {},
     "Connect a Magic Trackpad. It appears here automatically." : {
       "extractionState" : "manual"
     },
     "Device" : {
       "extractionState" : "manual"
     },
+    "Dry Run (log gestures, don't run actions)" : {},
+    "Edit your gestures in config.json." : {},
+    "Enabled" : {},
+    "For 1 Hour" : {},
+    "For 15 Minutes" : {},
     "Grid" : {
       "extractionState" : "manual"
     },
@@ -28,45 +30,24 @@
     "IDs" : {
       "extractionState" : "manual"
     },
-    "Library" : {
-
-    },
-    "Magic Touch" : {
-
-    },
+    "Launch at Login" : {},
+    "Live View" : {},
+    "Live View…" : {},
+    "Magic Touch" : {},
+    "Magic Touch is running" : {},
     "No Trackpad Found" : {
       "extractionState" : "manual"
     },
-    "Open Magic Touch…" : {
-
-    },
-    "Permissions" : {
-
-    },
-    "Playground" : {
-
-    },
-    "Profiles" : {
-
-    },
-    "Quit Magic Touch" : {
-
-    },
-    "Rules" : {
-
-    },
-    "Select a Section" : {
-
-    },
-    "Settings" : {
-
-    },
-    "Test" : {
-
-    },
-    "This section arrives in a later milestone." : {
-
-    },
+    "No gestures yet" : {},
+    "Open Config" : {},
+    "Pause" : {},
+    "Quit Magic Touch" : {},
+    "Recent" : {},
+    "Reload Config" : {},
+    "Resume" : {},
+    "Reveal Config in Finder" : {},
+    "Show Log" : {},
+    "Show Log…" : {},
     "Touch Input Unavailable" : {
       "extractionState" : "manual"
     },
@@ -79,15 +60,11 @@
     "Trails" : {
       "extractionState" : "manual"
     },
-    "Trainer" : {
-
-    },
+    "Until Tomorrow" : {},
     "Velocity" : {
       "extractionState" : "manual"
     },
-    "Zones" : {
-
-    }
+    "⚠ Issues (%lld)" : {}
   },
   "version" : "1.0"
 }

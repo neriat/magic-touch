@@ -28,16 +28,19 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
   Reveal Config in Finder
   Reload Config                        ⌘R
   Show Log                             ⌘L   (opens magictouch.log in Console.app)
-  Live View…                                (the frozen M1 finger view window)
+  Live View…                           ⇧⌘L  (the frozen M1 finger view window)
 ──────────────
   Launch at Login                           (checkmark; SMAppService)
-  Check for Updates…
+  Check for Updates…                        (disabled until Sparkle lands in M6)
   About Magic Touch
   Quit Magic Touch                     ⌘Q
 ```
 
 - "Issues" is shown only when there are issues. Each item runs its fix action.
 - "Recent" lists the last 5 triggers. Dry-run triggers are marked "(dry run)".
+- "Pause ▸ Until Tomorrow" pauses until midnight. "Resume" is shown only while paused.
+- Dry Run here is the menu's own switch (persisted); the config's `settings.globalDryRun` also applies.
+- The app handles `magictouch://request-accessibility` (shows the system prompt; used by `mtctl doctor --fix`) and `magictouch://reload`; the rest of the URL scheme arrives in M5.
 - The Live View window is the only window in v1.0. Opening it temporarily switches the activation policy to `.regular` and switches back when it closes.
 
 ### 0.3 HUD

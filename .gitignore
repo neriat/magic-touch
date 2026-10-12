@@ -10,3 +10,6 @@ DerivedData/
 *.xcresult
 # Local signing config (template is committed)
 Config/Signing.xcconfig
+
+# Agent worktrees
+.claude/

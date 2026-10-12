@@ -48,10 +48,12 @@ All library code lives in one local Swift package, **`MagicTouchKit`**, with the
 | `ActionKit` | Swift | `ConfigModel` | Executes actions through the `EventPoster`, `Workspace`, `ScriptRunner` and `WindowManager` protocols. | [05](05-actions.md) |
 | `SystemIntegration` | Swift | `TouchCore`, `ConfigModel` | Permissions, `EventSuppressor` (the CGEventTap), reading system trackpad preferences, `FrontmostAppObserver`, secure-input detection, the login item, and `DeviceEventMonitor` (IOKit hot-plug and sleep/wake notifications for `DeviceManager`). | [09](09-system-integration.md) |
 | `MagicTouchRuntime` | Swift | `MTSBridge`, `TouchCore`, `GestureEngine`, `ConfigModel`, `ConfigStore`, `ActionKit`, `SystemIntegration` | **The working product without UI.** It composes config loading and watching, devices, engine, dispatcher, event suppressor, permissions, frontmost-app observer and the activity log. It accepts any `TouchSource`: live, simulated or replayed. | this doc, §3 |
-| `TouchScript` | Swift | `TouchCore` | The gesture-description DSL that generates synthetic frames ([11 §2](11-testing-quality.md#2-touchscript-dsl)). It is a library, not test-only, because `mtctl simulate` uses it. | [11](11-testing-quality.md), [13](13-cli-and-verification.md) |
+| `TouchScript` | Swift | `TouchCore`, `GestureEngine`, `ConfigModel` | The gesture-description DSL that generates synthetic frames ([11 §2](11-testing-quality.md#2-touchscript-dsl)), plus `GesturePhrase`, the `mtctl simulate` phrase parser. It uses `DeviceTraits` from the engine and the direction and edge types from the config model. It is a library, not test-only, because `mtctl simulate` uses it. | [11](11-testing-quality.md), [13](13-cli-and-verification.md) |
 | `MagicTouchUI` | Swift | all above | SwiftUI views. In v1.0 it holds only the frozen M1 `TrackpadCanvas` live view. The editor, zone tool and Playground panels are **Phase 2**. | [07](07-ui-ux.md), [08](08-playground.md) |
 | **App target `MagicTouch`** | App | `MagicTouchKit`, Sparkle | `@main` app. `AppCoordinator` is a thin wrapper around `MagicTouchRuntime` that adds the menu bar, the HUD and the live view window. | [07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud) |
-| `mtctl` | CLI tool (package executable) | `MagicTouchRuntime`, `TouchScript` | Validate config, simulate gestures, replay recordings, run actions, listen live, diagnose, watch posted events, and dump raw frames. Replaces the M1 `mtdump` tool (`mtctl dump`). | [13](13-cli-and-verification.md) |
+| `MTCtlCore` | Swift | `MagicTouchRuntime`, `TouchScript`, `MTSBridge` and the models | mtctl's commands and argument parsing, as a library so tests can reach them. |
+| `EngineTestSupport` | Swift (test support) | `GestureEngine`, `TouchScript` | `EngineHarness`. Not in the product. |
+| `mtctl` | CLI tool (package executable) | `MTCtlCore` | Validate config, simulate gestures, replay recordings, run actions, listen live, diagnose, watch posted events, and dump raw frames. Replaces the M1 `mtdump` tool (`mtctl dump`). | [13](13-cli-and-verification.md) |
 
 **Dependency rules:**
 - No target below `MagicTouchUI` may import SwiftUI or AppKit. The exception is `SystemIntegration` and `ActionKit`, which may import AppKit and ApplicationServices.
@@ -194,3 +196,12 @@ public struct GestureEvent: Sendable {
 | Recordings | `RecordingStore` (in `TouchCore`) | `Recordings/*.mtrec` |
 | Recent triggers (last 50) | `ActivityLog` | Memory only |
 | Logs | `os.Logger` and `ActivityLog` | Unified log, plus `~/Library/Logs/MagicTouch/magictouch.log` |
+
+## 8. Implementation notes (M3)
+
+- **Runtime API.** `MagicTouchRuntime(options:services:)`. `Options.source` is `.live` (DeviceManager + MultitouchSupport), `.touchSource(any TouchSource)` (the UI tests' fake) or `.manual` (frames passed to `play(_:drain:speed:)`, with a `ManualClock` and ticks every 16 ms, for `simulate` and `replay`). `Services` bundles the ActionKit side-effect protocols, so tests inject fakes. `Options.app(version:stateStore:)` is the app's set-up: live input, actions, log and status files, config watching, permission issues. `mtctl` uses the same class with `execute`, `emitsEngineOutputs` and no files.
+- **Events.** Instead of an `AsyncStream`, the runtime calls `onEvent` on the main actor with `RuntimeEvent` (`.triggered(TriggerRecord)`, `.engine(EngineOutput)` for mtctl, `.configLoaded`, `.stateChanged`); its state (`isEnabled`, `pausedUntil`, `menuDryRun`, `issues`, `recentTriggers`, `ruleSet`) is `@Observable` for the menu.
+- **Actions run in order;** script actions (`shell`, `appleScript`, `shortcut`, sequences containing them) run in their own task so they never block the next gesture. `play` and `waitForPendingActions()` wait for them.
+- **Dry run** comes from three places: the menu (persisted in `UserDefaults`), the config's `settings.globalDryRun`, and `mtctl` without `--execute`. Enabled, paused-until and the menu's dry run persist in `UserDefaults` (`MTEnabled`, `MTPausedUntil`, `MTDryRun`).
+- **Log lines** use the tags `FIRED`, `STEP`, `MISSED`, `ISSUE`, `CONFIG`, plus `START` (one summary line at start: config, rule count, devices, Accessibility) and `STATE` (enable, pause, dry run, permission changes). `MISSED` is not written for `lostToHigherPriority`.
+- The event tap (`EventSuppressor`) arrives in M4; the status file reports `eventTap.state = "notStarted (arrives in M4)"` and zero suppression counters until then.

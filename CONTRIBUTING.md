@@ -18,7 +18,11 @@ make build       # Debug build
 make test        # package unit tests, then the XCUITest smoke tests
 make lint        # swift-format lint + swiftlint
 make run         # build and open the app
-make dump        # stream raw touch frames with mtdump
+make dump        # stream raw touch frames (mtctl dump)
+make dev-cert    # create the local "Magic Touch Dev" signing identity (once)
+make grant       # build, then walk through granting the app Accessibility
+make mtctl       # build the mtctl CLI (Packages/MagicTouchKit/.build/debug/mtctl)
+make e2e         # run scripts/e2e.sh: real gestures → real actions, with effect probes
 ```
 
 Open `MagicTouch.xcodeproj` in Xcode after `make generate`. Re-run `make generate` whenever
@@ -26,12 +30,20 @@ Open `MagicTouch.xcodeproj` in Xcode after `make generate`. Re-run `make generat
 
 ## Signing
 
-Without any configuration, debug builds are **signed ad hoc**, so you can build without an
-Apple Developer account. Force it explicitly with `make build SIGN=adhoc`.
-
 macOS ties the Accessibility permission to the code signature. Ad-hoc signatures change on
-every build, so the permission is forgotten after each rebuild. Once you work on features that
-need Accessibility, sign with a stable Apple Development identity:
+every build, so the permission is forgotten after each rebuild. The easiest fix needs no Apple
+Developer account:
+
+```sh
+make dev-cert    # once: a self-signed "Magic Touch Dev" identity in its own keychain
+make grant       # build with it, then grant Accessibility (System Settings opens for you)
+```
+
+From then on `make build` signs with "Magic Touch Dev" automatically and the grant survives
+rebuilds (docs/09 §1.2). `scripts/dev-cert.sh --remove` deletes the identity. Force a signing
+mode with `make build SIGN=adhoc|dev|team`.
+
+Alternatively, sign with an Apple Development identity:
 
 ```sh
 cp Config/Signing.xcconfig.template Config/Signing.xcconfig
@@ -57,7 +69,7 @@ the updated `Config/Package.resolved`.
 
 - Swift 6 language mode with complete strict concurrency, and **zero warnings**.
 - Format with `swift-format` (`make format`); `make lint` must pass.
-- Use `os.Logger` (subsystem `com.magictouch.app`), never `print` (except in `mtdump`).
+- Use `os.Logger` (subsystem `com.magictouch.app`), never `print` (except in `mtctl`).
 - No force unwraps or `try!` outside tests.
 - Public types in `MagicTouchKit` have doc comments.
 - User-facing strings go in `App/Resources/Localizable.xcstrings`.

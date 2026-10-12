@@ -44,6 +44,6 @@ custom_rules:
   no_print:
     name: "No print"
     regex: "\\bprint\\("
-    message: "Use os.Logger (subsystem com.magictouch.app) instead of print. mtdump is the exception."
+    message: "Use os.Logger (subsystem com.magictouch.app) instead of print. mtctl is the exception."
     severity: error
-    excluded: "Packages/MagicTouchKit/Sources/mtdump/"
+    excluded: "Packages/MagicTouchKit/Sources/(MTCtlCore|mtctl)/"
