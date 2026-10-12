@@ -41,7 +41,7 @@ All library code lives in one local Swift package, **`MagicTouchKit`**, with the
 |---|---|---|---|---|
 | `CMultitouch` | C target | – | Header that declares the MultitouchSupport types and function-pointer typedefs. No linking. | [03](03-touch-input.md) |
 | `MTSBridge` | Swift | `CMultitouch`, `TouchCore` | Loads the framework at runtime with `dlopen`/`dlsym`, wraps devices, and forwards frames. **Only this target touches private API.** | [03](03-touch-input.md) |
-| `TouchCore` | Swift | – | Value types (`TouchPoint`, `TouchFrame`, `DeviceInfo`), the `TouchSource` protocol, `DeviceManager`, `FrameRingBuffer` and the recording format. | [03](03-touch-input.md), [08](08-playground.md) |
+| `TouchCore` | Swift | – | Value types (`TouchPoint`, `TouchFrame`, `DeviceInfo`), the `TouchSource` protocol, `DeviceManager`, `FrameRingBuffer` and the recording format. | [03](03-touch-input.md), [13 §10](13-cli-and-verification.md#10-recording-format-mtrec) |
 | `GestureEngine` | Swift | `TouchCore`, `ConfigModel` | Sessions, recognizers, arbiter and claim state. Pure logic with **no AppKit**. Fully deterministic given frames and a clock. | [04](04-gesture-engine.md) |
 | `ConfigModel` | Swift | – | Codable model types: `Rule`, `Trigger`, `Zone`, `Action`, `Profile` and `Settings`. | [06](06-data-model.md) |
 | `ConfigStore` | Swift | `ConfigModel` | Loading, saving, migrations, file watching, import and export. | [06](06-data-model.md) |
@@ -49,14 +49,13 @@ All library code lives in one local Swift package, **`MagicTouchKit`**, with the
 | `SystemIntegration` | Swift | `TouchCore`, `ConfigModel` | Permissions, `EventSuppressor` (the CGEventTap), reading system trackpad preferences, `FrontmostAppObserver`, secure-input detection, the login item, and `DeviceEventMonitor` (IOKit hot-plug and sleep/wake notifications for `DeviceManager`). | [09](09-system-integration.md) |
 | `MagicTouchRuntime` | Swift | `MTSBridge`, `TouchCore`, `GestureEngine`, `ConfigModel`, `ConfigStore`, `ActionKit`, `SystemIntegration` | **The working product without UI.** It composes config loading and watching, devices, engine, dispatcher, event suppressor, permissions, frontmost-app observer and the activity log. It accepts any `TouchSource`: live, simulated or replayed. | this doc, §3 |
 | `TouchScript` | Swift | `TouchCore`, `GestureEngine`, `ConfigModel` | The gesture-description DSL that generates synthetic frames ([11 §2](11-testing-quality.md#2-touchscript-dsl)), plus `GesturePhrase`, the `mtctl simulate` phrase parser. It uses `DeviceTraits` from the engine and the direction and edge types from the config model. It is a library, not test-only, because `mtctl simulate` uses it. | [11](11-testing-quality.md), [13](13-cli-and-verification.md) |
-| `MagicTouchUI` | Swift | all above | SwiftUI views. In v1.0 it holds only the frozen M1 `TrackpadCanvas` live view. The editor, zone tool and Playground panels are **Phase 2**. | [07](07-ui-ux.md), [08](08-playground.md) |
-| **App target `MagicTouch`** | App | `MagicTouchKit`, Sparkle | `@main` app. `AppCoordinator` is a thin wrapper around `MagicTouchRuntime` that adds the menu bar, the HUD and the live view window. | [07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud) |
+| **App target `MagicTouch`** | App | `MagicTouchKit`, Sparkle | `@main` app. `AppCoordinator` is a thin wrapper around `MagicTouchRuntime` that adds the menu bar and the HUD. | [07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud) |
 | `MTCtlCore` | Swift | `MagicTouchRuntime`, `TouchScript`, `MTSBridge` and the models | mtctl's commands and argument parsing, as a library so tests can reach them. |
 | `EngineTestSupport` | Swift (test support) | `GestureEngine`, `TouchScript` | `EngineHarness`. Not in the product. |
 | `mtctl` | CLI tool (package executable) | `MTCtlCore` | Validate config, simulate gestures, replay recordings, run actions, listen live, diagnose, watch posted events, and dump raw frames. Replaces the M1 `mtdump` tool (`mtctl dump`). | [13](13-cli-and-verification.md) |
 
 **Dependency rules:**
-- No target below `MagicTouchUI` may import SwiftUI or AppKit. The exception is `SystemIntegration` and `ActionKit`, which may import AppKit and ApplicationServices.
+- No package target may import SwiftUI. Only `SystemIntegration`, `ActionKit` and `MTCtlCore` (for `mtctl doctor`, `probe` and the Accessibility grant) may import AppKit and ApplicationServices. SwiftUI lives only in the app target.
 - `GestureEngine` must not import `MTSBridge`. It sees only `TouchFrame` values.
 - Third-party dependencies are allowed only in the app target (Sparkle in v1.0; KeyboardShortcuts in Phase 2).
 - `MagicTouchRuntime` must not import SwiftUI. It may import AppKit only where an underlying API requires it (for example `NSWorkspace` notifications).
@@ -105,7 +104,7 @@ Startup sequence (`start()`):
 6. Start `suppressor` if enabled and Accessibility is granted. It reads `engine.claimState`, which is atomic.
 7. Register for sleep/wake notifications. See [09](09-system-integration.md#6-sleepwake-and-device-changes).
 
-**The app** creates `MagicTouchRuntime(options: .init(source: .live, execute: true, enableSuppression: true, logToFile: true))`. `AppCoordinator` adds only the menu bar ([07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud)), the HUD, Sparkle and the live view window, all driven by `runtime.outputs`.
+**The app** creates `MagicTouchRuntime(options: .init(source: .live, execute: true, enableSuppression: true, logToFile: true))`. `AppCoordinator` adds only the menu bar ([07 §0](07-ui-ux.md#0-v10-user-interface-menu-bar-and-hud)), the HUD and Sparkle, all driven by `runtime.outputs`.
 
 **`mtctl`** creates a runtime with the source and flags from its arguments. See [13](13-cli-and-verification.md).
 
@@ -124,13 +123,12 @@ The design uses Swift 6 strict concurrency. Threads and executors are assigned l
 Frame transport:
 - `FrameRingBuffer` is lock-protected with a `Mutex` from Synchronization and holds 256 frames per device.
 - The MT callback appends a frame and then yields to an `AsyncStream.Continuation` created with the `.bufferingNewest(256)` policy.
-- If the engine falls behind, the oldest frames are dropped and a counter increments. The Playground shows this counter.
+- If the engine falls behind, the oldest frames are dropped and a counter increments. The counter is kept in the frame stats for diagnostics.
 
-UI snapshot transport (used by the frozen live view in v1.0 and the Playground in Phase 2):
+Engine snapshots:
 - The engine emits `EngineOutput.snapshot(EngineSnapshot)` at most once per frame.
-- `PlaygroundModel` stores only the **latest** snapshot in a non-observed property.
-- `TimelineView(.animation)` with `Canvas` reads that property each display frame.
-- Avoid `@Observable` mutations at 120 Hz on large structs. Only coarse state (log entries, recognizer chips) is observable, and it is batched at 30 Hz.
+- `mtctl` (its session printer) and the engine tests use them. The app's runtime skips them.
+- Any future visualizer must keep only the **latest** snapshot in a non-observed property and avoid `@Observable` mutations at 120 Hz.
 
 ## 5. Core data flow types
 
@@ -157,7 +155,7 @@ public struct TouchFrame: Sendable, Codable {
 // GestureEngine
 public enum EngineOutput: Sendable {
     case gesture(GestureEvent)           // a rule fired (discrete) or stepped (continuous)
-    case snapshot(EngineSnapshot)        // for Playground/visualizers
+    case snapshot(EngineSnapshot)        // for mtctl and tests
     case diagnostic(EngineDiagnostic)    // rejected candidates, reasons, dropped frames
 }
 public struct GestureEvent: Sendable {
@@ -192,8 +190,8 @@ public struct GestureEvent: Sendable {
 |---|---|---|
 | Rules, zones, profiles, settings | `ConfigStore` | `config.json` |
 | Enabled/paused | `MagicTouchRuntime` | `UserDefaults` (app only) |
-| Phase 2 window and Playground UI state | Views via `@SceneStorage` / `@AppStorage` | `UserDefaults` |
-| Recordings | `RecordingStore` (in `TouchCore`) | `Recordings/*.mtrec` |
+| Phase 2 window UI state | Views via `@SceneStorage` / `@AppStorage` | `UserDefaults` |
+| Recordings | `MTRecWriter` / `MTRecReader` (in `TouchCore`), used by `mtctl dump --record` and `mtctl replay` | The `.mtrec` path given on the command line |
 | Recent triggers (last 50) | `ActivityLog` | Memory only |
 | Logs | `os.Logger` and `ActivityLog` | Unified log, plus `~/Library/Logs/MagicTouch/magictouch.log` |
 

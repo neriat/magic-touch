@@ -203,10 +203,18 @@ let immediateSleep: @Sendable (Duration) async throws -> Void = { _ in
         let provider = FakeProvider()
         let manager = DeviceManager(provider: provider, sleep: immediateSleep)
         manager.start()
-        manager.noteTrackpadActivity(now: .now + .seconds(2))
+        #expect(manager.noteTrackpadActivity(now: .now + .seconds(2)).isEmpty)
         #expect(provider.starts == [10])  // recently started: not silent yet
-        manager.noteTrackpadActivity(now: .now + .seconds(11))
+        #expect(manager.noteTrackpadActivity(now: .now + .seconds(11)) == [10])
         #expect(provider.starts == [10, 10])
+    }
+
+    @Test func watchdogSleepsWithTheSystem() {
+        let provider = FakeProvider()
+        let manager = DeviceManager(provider: provider, sleep: immediateSleep)
+        manager.start()
+        manager.systemWillSleep()
+        #expect(manager.noteTrackpadActivity(now: .now + .seconds(30)).isEmpty)
     }
 }
 

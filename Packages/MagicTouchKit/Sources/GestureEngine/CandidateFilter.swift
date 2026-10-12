@@ -138,7 +138,7 @@ extension EngineCore {
         }
     }
 
-    /// Rebuilds the "not candidates" list for the Playground.
+    /// Rebuilds the "not candidates" list (`mtctl` prints it at session end).
     mutating func rebuildExcluded(_ device: inout DeviceState) {
         guard let session = device.session else { return }
         let selected = Set(device.candidates.map(\.ruleIndex))
@@ -160,5 +160,56 @@ extension EngineCore {
         }
         if case .edgeSwipe = rule.kind { return false }
         return session.features.currentZoneHits & (1 << UInt64(zoneIndex)) == 0
+    }
+}
+
+/// Which profiles apply to an app (docs/04 §8), for the status file, `mtctl doctor` and the log.
+public struct ProfileActivity: Sendable, Hashable, Codable {
+    /// The app (bundle ID), or `nil` when unknown.
+    public var app: String?
+    /// The enabled profiles whose rules run in the app: app-specific ones first, then global.
+    public var active: [String]
+    /// The enabled "disable in apps" profile that turns every gesture off in the app, if any.
+    public var disabledBy: String?
+
+    /// Creates an activity description.
+    public init(app: String?, active: [String], disabledBy: String? = nil) {
+        self.app = app
+        self.active = active
+        self.disabledBy = disabledBy
+    }
+
+    /// "Safari, Default", or why there is none.
+    public var summary: String {
+        if let disabledBy { return "none — gestures are off in this app (profile \"\(disabledBy)\")" }
+        return active.isEmpty ? "none" : active.joined(separator: ", ")
+    }
+}
+
+extension CompiledRuleSet {
+    /// The profiles that apply when `app` is frontmost, resolved like the engine does
+    /// (docs/04 §8): app-scoped profiles that include the app, then global profiles that don't
+    /// exclude it; an enabled "disable in apps" profile that lists the app turns everything off.
+    public func profileActivity(frontmost app: String?) -> ProfileActivity {
+        let enabled = profiles.filter(\.enabled)
+        if let app,
+            let blocker = enabled.first(where: {
+                if case .disableIn(let apps) = $0.scope { return apps.contains(app) }
+                return false
+            })
+        {
+            return ProfileActivity(app: app, active: [], disabledBy: blocker.name)
+        }
+        var specific: [String] = []
+        var global: [String] = []
+        for profile in enabled {
+            switch profile.scope {
+            case .apps(let include):
+                if let app, include.contains(app) { specific.append(profile.name) }
+            case .global(let exclude), .disableIn(apps: let exclude):
+                if app.map({ !exclude.contains($0) }) ?? true { global.append(profile.name) }
+            }
+        }
+        return ProfileActivity(app: app, active: specific + global)
     }
 }

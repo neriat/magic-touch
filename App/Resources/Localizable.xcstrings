@@ -1,46 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%lld fps · %lld dropped" : {
-      "extractionState" : "manual"
-    },
     "(dry run)" : {},
     "About Magic Touch" : {},
-    "All Devices" : {
-      "extractionState" : "manual"
-    },
+    "Approve Launch at Login in System Settings…" : {},
     "Check for Updates…" : {},
-    "Connect a Magic Trackpad. It appears here automatically." : {
-      "extractionState" : "manual"
-    },
-    "Device" : {
-      "extractionState" : "manual"
-    },
     "Dry Run (log gestures, don't run actions)" : {},
     "Edit your gestures in config.json." : {},
     "Enabled" : {},
     "For 1 Hour" : {},
     "For 15 Minutes" : {},
-    "Grid" : {
-      "extractionState" : "manual"
-    },
-    "Hover" : {
-      "extractionState" : "manual"
-    },
-    "IDs" : {
-      "extractionState" : "manual"
-    },
     "Launch at Login" : {},
-    "Live View" : {},
-    "Live View…" : {},
     "Magic Touch" : {},
     "Magic Touch is running" : {},
-    "No Trackpad Found" : {
-      "extractionState" : "manual"
-    },
     "No gestures yet" : {},
     "Open Config" : {},
     "Pause" : {},
+    "Paused until %@" : {},
     "Quit Magic Touch" : {},
     "Recent" : {},
     "Reload Config" : {},
@@ -48,22 +24,7 @@
     "Reveal Config in Finder" : {},
     "Show Log" : {},
     "Show Log…" : {},
-    "Touch Input Unavailable" : {
-      "extractionState" : "manual"
-    },
-    "Touch the trackpad" : {
-      "extractionState" : "manual"
-    },
-    "Trackpad mirror" : {
-      "extractionState" : "manual"
-    },
-    "Trails" : {
-      "extractionState" : "manual"
-    },
     "Until Tomorrow" : {},
-    "Velocity" : {
-      "extractionState" : "manual"
-    },
     "⚠ Issues (%lld)" : {}
   },
   "version" : "1.0"

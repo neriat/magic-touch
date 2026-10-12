@@ -1,6 +1,10 @@
 {
   "$schema": "https://neriat.github.io/magic-touch/schema/v1.json",
   "schemaVersion": 1,
+  "profiles": [
+    { "name": "Safari", "scope": { "type": "apps", "include": ["com.apple.Safari"] } },
+    { "name": "No Gestures", "scope": { "type": "disableIn", "apps": ["com.example.e2e-game"] } }
+  ],
   "rules": [
     {
       "name": "Middle Click",
@@ -34,6 +38,12 @@
     },
     {
       "name": "Close Tab",
+      "trigger": { "fingers": 3, "zone": "Top Edge", "gesture": { "type": "swipe", "direction": "down" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+w" }
+    },
+    {
+      "name": "Safari Close Tab",
+      "profile": "Safari",
       "trigger": { "fingers": 3, "zone": "Top Edge", "gesture": { "type": "swipe", "direction": "down" } },
       "action": { "type": "keyShortcut", "keys": "cmd+w" }
     },

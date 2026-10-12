@@ -54,6 +54,8 @@ extension MagicTouchRuntime {
         /// Reads the built-in trackpad gestures for the conflict analysis (docs/09 §4). Tests
         /// pass a fixed list, so results don't depend on the machine's settings.
         public var systemGestures: @Sendable () -> [SystemGesture] = { SystemGestureReader.read() }
+        /// Reads the login item's state for the status file (the app passes `LoginItem.state`).
+        public var loginItemState: (@MainActor () -> LoginItem.State)?
 
         /// Creates options.
         public init(

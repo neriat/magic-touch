@@ -20,14 +20,14 @@ macOS ships with a fixed set of trackpad gestures, such as four fingers up for M
 | 2 fingers up/down in the **left 20%** → launch an app | `fingers: 2, zone: Left Edge, gesture: swipe(up)` → `openApp(...)` |
 | 4 fingers up / down / left / right → Mission Control / App Exposé / Spaces | `fingers: 4, gesture: swipe(dir)` → `system(missionControl)` and the other system commands |
 
-**What matters first is that gestures actually do things.** They must be recognized reliably and run their actions with low latency. The polished graphical experience (rule editor, zone drawing, Playground, Trainer) is valuable, but it comes **after** a working core. Until then, the JSON config is the interface, and the log file and `mtctl` show what the app is doing.
+**What matters first is that gestures actually do things.** They must be recognized reliably and run their actions with low latency. The polished graphical experience (rule editor, zone drawing) is valuable, but it comes **after** a working core. Until then, the JSON config is the interface, and the log file and `mtctl` show what the app is doing.
 
 ## 2. Product phases
 
 | Phase | What ships | User interface |
 |---|---|---|
 | **v1.0 — Headless core** | Touch input, the gesture engine, all actions, zones, continuous gestures, scroll suppression, per-app profiles, sleep/wake robustness, the release pipeline | `config.json` edited by hand, plus `mtctl` and a log file. A minimal menu bar (on/off, dry run, reload, open config, open log, recent triggers, issues) and an optional HUD toast |
-| **Phase 2 — GUI (optional)** | Graphical rule editor, zone drawing tool, full Playground with the recognizer panel, Gesture Trainer, capture mode, onboarding wizard, full menus | SwiftUI main window ([07](07-ui-ux.md), [08](08-playground.md)) |
+| **Phase 2 — GUI (optional)** | Graphical rule editor, zone drawing tool, onboarding wizard, full menus | SwiftUI main window ([07](07-ui-ux.md)) |
 
 ## 3. Goals for v1.0
 
@@ -43,7 +43,8 @@ macOS ships with a fixed set of trackpad gestures, such as four fingers up for M
 
 ## 4. Non-goals for v1.0
 
-- **A graphical rule editor, zone drawing tool, Playground recognizer panel, Gesture Trainer or onboarding wizard.** These are Phase 2. The live touch view built in M1 is kept as-is, but it gets no new features in v1.0.
+- **A graphical rule editor, zone drawing tool or onboarding wizard.** These are Phase 2.
+- **A Playground, live touch view or Gesture Trainer.** These are dropped from the product, in Phase 2 too. `mtctl simulate`, `replay` and `listen` and the activity log show what the engine sees and why a gesture did or did not fire.
 - Mac App Store distribution. The app needs a private framework and must run without the sandbox.
 - Magic Mouse gestures. The architecture keeps this possible, but v1 is trackpad-only.
 - Force/pressure-based gestures beyond what macOS already offers.
@@ -57,7 +58,7 @@ macOS ships with a fixed set of trackpad gestures, such as four fingers up for M
 |---|---|
 | OS | **macOS 26 (Tahoe) or later**, **Apple silicon (arm64) only**. Intel Macs are not supported |
 | Language | **Swift 6** language mode with strict concurrency checking (`complete`) |
-| App shape | A menu-bar agent (`LSUIElement`). v1.0 UI is the menu bar, an optional HUD `NSPanel`, and the frozen M1 live view. SwiftUI with Liquid Glass is used for the Phase 2 GUI |
+| App shape | A menu-bar agent (`LSUIElement`). v1.0 UI is the menu bar, and an optional HUD `NSPanel`. SwiftUI with Liquid Glass is used for the Phase 2 GUI |
 | Configuration | `~/Library/Application Support/MagicTouch/config.json`, edited by hand, with a published JSON Schema. Changes are picked up live |
 | CLI | **`mtctl`**, a package executable that shares the runtime with the app. See [13](13-cli-and-verification.md) |
 | Touch input | Private **MultitouchSupport.framework**, loaded with `dlopen`/`dlsym` behind a C shim |
@@ -107,12 +108,11 @@ Read the documents in this order. Documents marked **Phase 2** describe deferred
 | 05 | [Actions](05-actions.md) | Action catalog and exactly how each one is executed |
 | 06 | [Data Model](06-data-model.md) | Swift types, the `config.json` format and schema, storage, migrations |
 | 07 | [UI / UX](07-ui-ux.md) | §0 is the v1.0 menu bar and HUD. The rest is **Phase 2** |
-| 08 | [Playground](08-playground.md) | §6 (the `.mtrec` recording format) is v1.0. The rest is **Phase 2** |
 | 09 | [System Integration](09-system-integration.md) | Permissions, first launch, event tap, conflicts with built-in gestures, sleep/wake, login item |
 | 10 | [Build & Release](10-build-release.md) | Repo layout, XcodeGen, signing, notarization, Sparkle, Homebrew, CI |
 | 11 | [Testing & Quality](11-testing-quality.md) | Unit, simulation, fixture and end-to-end tests, performance budgets, manual QA |
 | 12 | [Roadmap](12-roadmap.md) | Milestones, with acceptance criteria an agent can verify |
-| 13 | [CLI & Verification](13-cli-and-verification.md) | `mtctl` commands, effect probes, the end-to-end script |
+| 13 | [CLI & Verification](13-cli-and-verification.md) | `mtctl` commands, effect probes, the end-to-end script, the `.mtrec` recording format |
 
 ## 8. Key risks (summary)
 

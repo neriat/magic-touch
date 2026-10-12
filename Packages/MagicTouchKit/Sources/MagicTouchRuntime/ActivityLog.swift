@@ -23,6 +23,10 @@ public struct Issue: Sendable, Hashable, Codable, Identifiable {
         case openLog
         /// Relaunch the app.
         case relaunch
+        /// Open System Settings ▸ Privacy & Security ▸ Input Monitoring.
+        case openInputMonitoringSettings
+        /// Open System Settings ▸ General ▸ Login Items.
+        case openLoginItems
         /// Nothing to do.
         case none
     }

@@ -3,7 +3,7 @@ import GestureEngine
 import TouchCore
 
 /// A request to run a simulated gesture inside the running app (debug builds only; docs/13 §9):
-/// `magictouch://debug/simulate?gesture=…&at=x,y&hold=ms&device=…&config=/abs/path.json`.
+/// `magictouch://debug/simulate?gesture=…&at=x,y&hold=ms&device=…&config=/abs/path.json[&frontmost=…]`.
 ///
 /// `mtctl simulate --via-app` builds it; the app's Debug build turns it back into frames and
 /// plays them through a second engine whose claim its event tap honors.
@@ -18,16 +18,20 @@ public struct DebugSimulationRequest: Sendable, Equatable {
     public var device: TouchScript.Device
     /// The config the second engine runs (absolute path).
     public var configPath: String
+    /// Pretend this app is frontmost (per-app profiles); `nil` uses the real frontmost app.
+    public var frontmost: String?
 
     /// Creates a request.
     public init(
-        phrase: GesturePhrase, start: SIMD2<Double>, holdMs: Double, device: TouchScript.Device, configPath: String
+        phrase: GesturePhrase, start: SIMD2<Double>, holdMs: Double, device: TouchScript.Device, configPath: String,
+        frontmost: String? = nil
     ) {
         self.phrase = phrase
         self.start = start
         self.holdMs = holdMs
         self.device = device
         self.configPath = configPath
+        self.frontmost = frontmost
     }
 
     /// The URL the app handles.
@@ -43,6 +47,7 @@ public struct DebugSimulationRequest: Sendable, Equatable {
             URLQueryItem(name: "device", value: device.name),
             URLQueryItem(name: "config", value: configPath),
         ]
+        if let frontmost { components.queryItems?.append(URLQueryItem(name: "frontmost", value: frontmost)) }
         return components.url
     }
 
@@ -62,6 +67,7 @@ public struct DebugSimulationRequest: Sendable, Equatable {
         holdMs = min(max(Double(values["hold"] ?? "0") ?? 0, 0), 10_000)
         device = TouchScript.Device(name: values["device"] ?? "") ?? .builtIn16
         configPath = config
+        frontmost = values["frontmost"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The frames to play.

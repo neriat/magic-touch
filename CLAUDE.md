@@ -2,10 +2,10 @@
 
 You are implementing **Magic Touch**, a macOS 26+ menu-bar app for custom trackpad gestures.
 
-**Product direction: headless core first.** v1.0 is a menu-bar agent driven by `config.json` and verified with the `mtctl` CLI. The GUI (rule editor, zone tool, Playground panels, Trainer, onboarding wizard) is Phase 2 and must not be built unless a milestone explicitly asks for it. What matters is that gestures actually run their actions.
+**Product direction: headless core first.** v1.0 is a menu-bar agent driven by `config.json` and verified with the `mtctl` CLI. The GUI (rule editor, zone tool, onboarding wizard) is Phase 2 and must not be built unless a milestone explicitly asks for it. What matters is that gestures actually run their actions.
 
 ## Source of truth
-- The specification lives in `docs/`. Start with `docs/SPEC.md`, then read 01 → 13 in order. Docs 07 and 08 are mostly Phase 2; read their scope notes.
+- The specification lives in `docs/`. Start with `docs/SPEC.md`, then read 01 → 13 in order. Doc 07 is mostly Phase 2; read its scope note.
 - If you must deviate from the spec, **update the relevant spec doc in the same change** and explain why in the PR.
 
 ## How to work

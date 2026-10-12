@@ -22,7 +22,6 @@ let package = Package(
                 "SystemIntegration",
                 "MagicTouchRuntime",
                 "TouchScript",
-                "MagicTouchUI",
             ]
         ),
         .executable(name: "mtctl", targets: ["mtctl"]),
@@ -53,13 +52,6 @@ let package = Package(
             ],
             swiftSettings: swiftSettings
         ),
-        .target(
-            name: "MagicTouchUI",
-            dependencies: [
-                "TouchCore", "GestureEngine", "ConfigModel", "ConfigStore", "ActionKit", "SystemIntegration",
-            ],
-            swiftSettings: swiftSettings
-        ),
         // Test support: EngineHarness (docs/11 §2). Not in the product.
         .target(
             name: "EngineTestSupport", dependencies: ["TouchCore", "GestureEngine", "ConfigModel", "TouchScript"],
@@ -78,8 +70,6 @@ let package = Package(
         .testTarget(
             name: "MTSBridgeTests", dependencies: ["MTSBridge", "CMultitouch", "TouchCore"],
             swiftSettings: swiftSettings),
-        .testTarget(
-            name: "MagicTouchUIKitTests", dependencies: ["MagicTouchUI", "TouchCore"], swiftSettings: swiftSettings),
         .testTarget(
             name: "GestureEngineTests",
             dependencies: ["GestureEngine", "EngineTestSupport", "TouchScript", "ConfigModel", "TouchCore"],

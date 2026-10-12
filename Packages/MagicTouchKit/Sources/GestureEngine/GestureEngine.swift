@@ -22,6 +22,8 @@ public actor GestureEngine {
     private var tickTask: Task<Void, Never>?
     /// `frame.timestamp - clock.now` at the latest frame. Aligns ticks with the frame timebase.
     private var timeOffset: Double = 0
+    /// The keyboard tap's last key press (uptime seconds), for "ignore after typing".
+    private let keyActivity: KeyActivityCell?
 
     /// Runs the actor on ``queue``.
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
@@ -39,13 +41,16 @@ public actor GestureEngine {
     ///   - autoTick: Whether the engine ticks itself every 16 ms while active. Tests turn this
     ///     off and call ``tick(now:)`` themselves.
     ///   - claimState: Where the engine publishes its claim; a new cell by default.
+    ///   - keyActivity: The keyboard tap's last key press (docs/09 §5). Read at every frame and
+    ///     converted to the frame timebase; requires a clock in uptime seconds (the default).
     public init(
         clock: any EngineClock = .monotonic,
         executorQueue: DispatchSerialQueue = DispatchSerialQueue(
             label: "com.magictouch.engine", qos: .userInteractive),
-        autoTick: Bool = true, claimState: ClaimStateCell = ClaimStateCell()
+        autoTick: Bool = true, claimState: ClaimStateCell = ClaimStateCell(), keyActivity: KeyActivityCell? = nil
     ) {
         self.clock = clock
+        self.keyActivity = keyActivity
         self.queue = executorQueue
         self.autoTick = autoTick
         self.claimState = claimState
@@ -93,8 +98,17 @@ public actor GestureEngine {
     @discardableResult
     public func process(_ frame: TouchFrame) -> [EngineOutput] {
         timeOffset = frame.timestamp - clock.now
+        if let typed = keyActivity?.lastKeyDown { core.noteKeyDown(typed + timeOffset) }
         core.process(frame)
         return publish()
+    }
+
+    /// Drops every session and pending tap without firing anything and clears the claim
+    /// (sleep, fast user switching, screen lock; docs/09 §6).
+    public func reset() {
+        core.reset()
+        tickTask?.cancel()
+        tickTask = nil
     }
 
     /// Advances timers to `now` (frame timebase) and returns what it produced.

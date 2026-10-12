@@ -4,12 +4,14 @@ import SwiftUI
 /// The v1.0 menu (docs/07 §0.2).
 struct MenuBarMenu: View {
     @Environment(AppCoordinator.self) private var coordinator
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let runtime = coordinator.runtime
         Toggle("Enabled", isOn: Binding(get: { runtime.isEnabled }, set: { runtime.setEnabled($0) }))
             .keyboardShortcut("e")
+        if runtime.isPaused, let until = runtime.pausedUntil {
+            Text("Paused until \(until.formatted(date: .omitted, time: .shortened))")
+        }
         Menu("Pause") {
             Button("For 15 Minutes") { runtime.pause(until: Date().addingTimeInterval(15 * 60)) }
             Button("For 1 Hour") { runtime.pause(until: Date().addingTimeInterval(60 * 60)) }
@@ -55,17 +57,15 @@ struct MenuBarMenu: View {
             .keyboardShortcut("r")
         Button("Show Log") { coordinator.showLog() }
             .keyboardShortcut("l")
-        Button("Live View…") {
-            NSApp.activate()
-            openWindow(id: WindowID.liveView)
-        }
-        .keyboardShortcut("l", modifiers: [.command, .shift])
 
         Divider()
 
         Toggle(
             "Launch at Login",
             isOn: Binding(get: { coordinator.launchesAtLogin }, set: { coordinator.setLaunchAtLogin($0) }))
+        if coordinator.loginItem == .requiresApproval {
+            Button("Approve Launch at Login in System Settings…") { coordinator.openLoginItems() }
+        }
         Button("Check for Updates…") {}
             .disabled(true)  // Sparkle arrives in M6.
         Button("About Magic Touch") {

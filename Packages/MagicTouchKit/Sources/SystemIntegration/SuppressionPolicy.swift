@@ -69,6 +69,18 @@ public struct TapEvent: Sendable, Hashable {
         self.momentumPhase = momentumPhase
     }
 
+    /// Whether the event shows a finger on a trackpad (docs/03 §5): an unmarked scroll that has a
+    /// scroll phase (mouse wheels have none; momentum comes after the fingers lifted) or a
+    /// gesture-family event.
+    public var isTrackpadActivity: Bool {
+        guard !marked else { return false }
+        switch kind {
+        case .scroll: return scrollPhase != 0 && momentumPhase == 0
+        case .gesture, .gestureEnd: return true
+        default: return false
+        }
+    }
+
     /// The kind of a raw `CGEventType` value.
     public static func kind(rawType: UInt32) -> Kind {
         switch rawType {

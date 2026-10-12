@@ -6,7 +6,7 @@
 |---|---|
 | Config | `~/Library/Application Support/MagicTouch/config.json` |
 | Backups | `~/Library/Application Support/MagicTouch/Backups/config-<ISO8601>.json`. The last 20 are kept, written before every migration and before each import, and (since M3) whenever a new valid config loads |
-| Recordings | `~/Library/Application Support/MagicTouch/Recordings/<name>.mtrec` |
+| Recordings | Wherever `mtctl dump --record <path>` writes them ([13 §10](13-cli-and-verification.md#10-recording-format-mtrec)) |
 | Diagnostics export | A user-chosen location: `MagicTouch-Diagnostics-<date>.zip` |
 | UI prefs / enabled flag | `UserDefaults` (`com.magictouch.app`) |
 | Import/export file | `*.magictouch`, the same JSON as config with `"kind": "ruleExport"`. UTType `com.magictouch.rules`, conforming to `public.json` |
@@ -143,7 +143,7 @@ public indirect enum Action: Codable, Sendable, Hashable {
 
 public struct Settings: Codable, Sendable, Hashable {
     public var thresholds: Thresholds            // all defaults from 04 §5.1
-    public var launchAtLogin: Bool               // mirrored with SMAppService status
+    public var launchAtLogin: Bool               // v1.0: not applied; the menu drives SMAppService (09 §12)
     public var showMenuBarIcon: Bool             // true; if false, reopen app to show settings
     public var showDockIcon: Bool                // false
     public var hud: HUDSettings                  // enabled, position, size, showDryRun, showErrors

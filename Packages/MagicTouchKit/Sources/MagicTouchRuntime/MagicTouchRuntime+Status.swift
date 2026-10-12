@@ -20,6 +20,7 @@ extension MagicTouchRuntime {
                     self.lastCounters = counters
                     self.statusDirty = true
                 }
+                self.checkWatchdog()
                 if self.statusDirty { self.writeStatusNow() }
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -59,7 +60,19 @@ extension MagicTouchRuntime {
                 loadedAt: snapshot?.loadedAt),
             issues: activity.issues, eventTap: eventTapStatus(),
             suppression: suppressionStatus(),
-            recentTriggers: Array(activity.recent.prefix(20)))
+            recentTriggers: Array(activity.recent.prefix(20)),
+            frontmost: frontmost.bundleID,
+            profiles: RuntimeStatus.Profiles(profileActivity),
+            loginItem: options.loginItemState?().rawValue,
+            suspended: suspensions.isEmpty ? nil : suspensions.map(\.rawValue).sorted(),
+            typing: typingStatus(), tapToClick: tapToClick,
+            watchdog: deviceManager == nil ? nil : RuntimeStatus.Watchdog(restarts: watchdogRestarts))
+    }
+
+    func typingStatus() -> RuntimeStatus.Typing? {
+        let window = snapshot?.config.settings.ignoreAfterTypingMs ?? 0
+        guard keyMonitor != nil || window > 0 else { return nil }
+        return RuntimeStatus.Typing(ignoreAfterMs: window, tap: keyMonitor?.state.description ?? "off")
     }
 
     func eventTapStatus() -> RuntimeStatus.EventTap {
