@@ -38,7 +38,8 @@ extension DoctorChecks {
                 DoctorCheck(
                     id: "typing", status: typing.ignoreAfterMs > 0 && !running ? .warning : .info,
                     title: "Ignore after typing", detail: detail,
-                    fix: "System Settings ▸ Privacy & Security ▸ Input Monitoring ▸ enable Magic Touch"))
+                    fix: typing.ignoreAfterMs > 0 && !running
+                        ? "System Settings ▸ Privacy & Security ▸ Input Monitoring ▸ enable Magic Touch" : nil))
         }
         if let tapToClick = status.tapToClick {
             checks.append(

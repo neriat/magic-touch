@@ -41,7 +41,7 @@ enum DiagnosticsExport {
         try? fileManager.removeItem(at: destination)
         let zip = Process()
         zip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        zip.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", bundle.path, destination.path]
+        zip.arguments = ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--keepParent", bundle.path, destination.path]
         do {
             try zip.run()
             zip.waitUntilExit()
