@@ -98,6 +98,10 @@ Helpers:
 | Event tap callback | p99 < 20 µs | Signposts |
 | Idle wakeups | 0 timers while no session and the window is closed | Instruments Energy log, as a manual check |
 
+**How it is measured (M6).** `mtctl bench` (docs/13 §2; `make bench` builds it in release mode) times the engine, the MultitouchSupport callback body and the event tap callback body with `ContinuousClock` and checks the p99 budgets; `BenchTests` keeps the engine under the 1 ms CI limit in the Debug test build. Idle cost is checked on the installed Release app with `top -l 2 -s 60 -stats cpu,idlew` (CPU and idle wakeups over 60 s without touches) and `footprint`. Signposts and an Instruments template were not added (deviation): the bench measures the same code paths without Instruments.
+
+Release-build results at 1.0 (MacBook Pro, Apple silicon, macOS 27): engine `process(frame)` with 50 rules p50 8.5 µs / **p99 45.8 µs** (budget 200 µs); MT callback p99 **0.8 µs** (50 µs); event tap callback p99 **0.04 µs** (20 µs); installed app idle over 60 s: **0.0 % CPU (10 ms CPU time), 0 idle wakeups**, 18 MB footprint, 7 threads. Gesture threshold to action posted is not timed separately; the engine side of it is the `process(frame)` number above.
+
 ## 7. Definition of Done (every PR)
 
 - Builds with zero warnings, and `swift test` passes.

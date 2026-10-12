@@ -5,7 +5,7 @@ import Foundation
 /// two places in the project where `print` is allowed.
 public enum MTCtl {
     /// The tool's version.
-    public static let version = "0.1.0"
+    public static let version = "1.0.0"
 
     /// The usage text.
     public static let usage = """
@@ -29,6 +29,8 @@ public enum MTCtl {
                                                    stream raw touch frames
           probe window|frontmost|running|quit|scroll …
                                                    effect probes for scripts/e2e.sh
+          bench [--rules 50] [--frames 20000] [--json]
+                                                   time the hot paths against the docs/11 §6 budgets
           version                                  print the version
 
         Gestures: "3-finger tap", "2-finger double-tap", "1-finger long-press", "4-finger swipe up",
@@ -62,6 +64,7 @@ public enum MTCtl {
             case "watch-events": code = try await WatchEventsCommand.run(rest)
             case "dump": code = try await DumpCommand.run(rest)
             case "probe": code = try await ProbeCommand.run(rest)
+            case "bench": code = try await BenchCommand.run(rest)
             case "version", "--version":
                 print("mtctl \(version)")
                 code = .success

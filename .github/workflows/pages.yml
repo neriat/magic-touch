@@ -1,0 +1,105 @@
+name: Pages
+
+# docs/10 §7: the user docs site (site/ + a config reference generated from the schema), the
+# published JSON Schema at schema/v1.json and the Sparkle appcast, served by GitHub Pages from
+# the gh-pages branch. release.yml commits appcast.xml to gh-pages and then runs this workflow;
+# this workflow keeps that appcast.xml.
+#
+# Pull requests only build the site and upload it as an artifact.
+#
+# GitHub Pages must be enabled once (Settings ▸ Pages ▸ Deploy from a branch ▸ gh-pages / root).
+# On a private repository that needs a paid plan (GitHub Pro, Team or Enterprise); without it
+# the gh-pages branch is still updated and the workflow says that nothing is served.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - Schema/**
+      - scripts/build-docs.py
+      - CHANGELOG.md
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - site/**
+      - Schema/**
+      - scripts/build-docs.py
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the docs site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push to gh-pages (not on pull requests)
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Fetch gh-pages (keeps the appcast)
+        id: pages
+        run: |
+          if git fetch --depth 1 origin gh-pages 2>/dev/null; then
+            git worktree add build/gh-pages origin/gh-pages --detach
+            echo "exists=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::There is no gh-pages branch yet; it will be created."
+          fi
+
+      - name: Build
+        run: |
+          ARGS=(--out build/site)
+          [[ -f build/gh-pages/appcast.xml ]] && ARGS+=(--appcast build/gh-pages/appcast.xml)
+          python3 scripts/build-docs.py "${ARGS[@]}"
+
+      - name: Upload the site
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-site
+          path: build/site
+          include-hidden-files: true
+          retention-days: 7
+
+      - name: Publish to gh-pages
+        if: github.event_name != 'pull_request'
+        run: |
+          if [[ "${{ steps.pages.outputs.exists }}" != true ]]; then
+            git worktree add --orphan -b gh-pages build/gh-pages
+          fi
+          cd build/gh-pages
+          # Replace everything but the appcast (release.yml owns it) with the new build.
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name appcast.xml -exec rm -rf {} +
+          cp -R ../site/. .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "gh-pages is up to date"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "docs: publish ${GITHUB_SHA::7}"
+          git push origin HEAD:gh-pages
+
+      - name: Check that GitHub Pages serves gh-pages
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if PAGES="$(gh api "repos/${{ github.repository }}/pages" 2>/dev/null)"; then
+            echo "GitHub Pages: $(jq -r '.html_url + " (" + (.status // "unknown") + ", source " + .source.branch + ")"' <<<"$PAGES")"
+          else
+            PRIVATE="$(gh api "repos/${{ github.repository }}" --jq .private 2>/dev/null || echo unknown)"
+            MSG="GitHub Pages is not enabled for this repository, so gh-pages is not served yet (the appcast and schema URLs return 404)."
+            [[ "$PRIVATE" == true ]] && MSG="$MSG The repository is private: Pages on a private repository needs GitHub Pro, Team or Enterprise."
+            echo "::warning::$MSG Enable it in Settings ▸ Pages ▸ Deploy from a branch ▸ gh-pages."
+          fi
