@@ -4,10 +4,6 @@ import Testing
 @testable import ConfigModel
 @testable import ConfigStore
 
-@Test func configStoreLinks() {
-    #expect(ConfigStoreModule.moduleName == "ConfigStore")
-}
-
 /// Encodes `value`, decodes it back and checks it is unchanged.
 private func roundTrip<T: Codable & Equatable>(_ value: T) throws -> T {
     let encoder = JSONEncoder()

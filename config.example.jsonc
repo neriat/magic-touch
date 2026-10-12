@@ -1,0 +1,229 @@
+// Magic Touch — a commented example of every gesture and action (docs/06 §1.1).
+//
+// The real config is ~/Library/Application Support/MagicTouch/config.json. It is plain JSON:
+// comments are not allowed there, so copy rules without them. Check a file with
+//     mtctl validate path/to/config.json
+// and try a rule without touching the trackpad with
+//     mtctl simulate "3-finger tap" --config path/to/config.json
+//
+// Everything except "schemaVersion" is optional. IDs are optional too: rules, zones and
+// profiles get stable IDs derived from their names, so names must be unique.
+{
+  // Editors such as VS Code use this to autocomplete and check the file as you type.
+  "$schema": "https://neriat.github.io/magic-touch/schema/v1.json",
+  "schemaVersion": 1,
+
+  // Settings: leave out any key to keep its default.
+  "settings": {
+    // Recognition thresholds. Distances are fractions of the pad's shorter side, times are seconds.
+    "thresholds": {
+      "tapMaxDuration": 0.2,
+      "tapMaxMovement": 0.03,
+      "swipeMinDistance": 0.12
+    },
+    // The toast that confirms a gesture: bottom, top or nearCursor.
+    "hud": { "enabled": true, "position": "bottom", "showDryRun": true, "showErrors": false },
+    "haptics": true,
+    "sound": false,
+    // Recognize and log gestures, but run no actions (the menu has the same switch).
+    "globalDryRun": false
+  },
+
+  // Zones: named rectangles, origin at the bottom-left of the pad.
+  // Presets can be used by name ("Right Edge") or key ("rightEdge") without declaring them:
+  // leftEdge, rightEdge, topEdge, bottomEdge (20% strips), topLeft, topRight, bottomLeft,
+  // bottomRight (25% corners), leftHalf, rightHalf, center.
+  "zones": [
+    // A custom zone.
+    { "name": "Far Right", "rect": { "x": 0.9, "y": 0.0, "width": 0.1, "height": 1.0 }, "color": "#FF375F" },
+    // A preset declared to change its color; its rect comes from the preset.
+    { "name": "Right Edge", "color": "#FF9F0A" }
+  ],
+
+  // Profiles: groups of rules for specific apps. "Default" (global) always exists.
+  "profiles": [
+    // Rules in this profile run only while Safari is frontmost (per-app profiles arrive in M5).
+    { "name": "Safari", "scope": { "type": "apps", "include": ["com.apple.Safari"] } },
+    // No gestures at all in these apps.
+    { "name": "Games", "scope": { "type": "disableIn", "apps": ["com.example.game"] } }
+  ],
+
+  "rules": [
+    // ---- Gestures ------------------------------------------------------------------------
+    // A tap: fingers land and lift quickly without moving. 1–5 fingers.
+    {
+      "name": "Middle Click",
+      "trigger": { "fingers": 3, "gesture": "tap" },
+      "action": { "type": "mouseClick", "button": "middle" }
+    },
+    // A double-tap.
+    {
+      "name": "Double-Tap Example",
+      "enabled": false,
+      "trigger": { "fingers": 2, "zone": "Bottom Edge", "gesture": { "type": "doubleTap" } },
+      "action": { "type": "systemKey", "key": "playPause" }
+    },
+    // A long-press; with repeatIntervalMs it repeats while held.
+    {
+      "name": "Long-Press Example",
+      "enabled": false,
+      "trigger": { "fingers": 1, "zone": "topLeft", "gesture": { "type": "longPress", "repeatIntervalMs": 300 } },
+      "action": { "type": "systemKey", "key": "volumeUp" }
+    },
+    // A swipe: up, down, left, right, or a diagonal (upLeft, upRight, downLeft, downRight).
+    // "zone" means every finger started in that zone ("zoneMode": "start", the default);
+    // "stay" requires them to stay in it, "centroid" checks the centre when the fingers settle.
+    {
+      "name": "Launch Terminal",
+      "enabled": false,
+      "trigger": { "fingers": 2, "zone": "Left Edge", "zoneMode": "start", "gesture": { "type": "swipe", "direction": "up" } },
+      "action": { "type": "openApp", "bundleID": "com.apple.Terminal", "toggle": true }
+    },
+    // An edge-swipe: starts within the edge band, then swipes.
+    {
+      "name": "Edge-Swipe Example",
+      "enabled": false,
+      "trigger": { "fingers": 2, "gesture": { "type": "edgeSwipe", "edge": "left", "direction": "right" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+shift+]" }
+    },
+    // A continuous slide (arrives in M4): one step per 4% of movement.
+    {
+      "name": "Volume Strip",
+      "trigger": {
+        "fingers": 2, "zone": "Right Edge", "gesture": { "type": "slide", "axis": "vertical", "invert": false },
+        "thresholds": { "slideStep": 0.04 }
+      },
+      "action": { "type": "adjust", "target": "volume" }
+    },
+    // Pinch in or out, and rotate clockwise or counter-clockwise (M4).
+    {
+      "name": "Pinch Example",
+      "enabled": false,
+      "trigger": { "fingers": 2, "gesture": { "type": "pinch", "direction": "in", "continuous": false } },
+      "action": { "type": "system", "command": "launchpad" }
+    },
+    {
+      "name": "Rotate Example",
+      "enabled": false,
+      "trigger": { "fingers": 2, "gesture": { "type": "rotate", "direction": "cw" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+r" }
+    },
+    // Tip-tap: one finger rests, another taps beside it (M4).
+    {
+      "name": "Back",
+      "enabled": false,
+      "trigger": { "fingers": 2, "gesture": { "type": "tipTap", "side": "left" } },
+      "action": { "type": "mouseClick", "button": "back" }
+    },
+
+    // ---- Actions -------------------------------------------------------------------------
+    // Keyboard shortcut: modifiers cmd, opt (alt), ctrl, shift, fn, then one key. Keys are
+    // letters, digits, f1–f20, left/right/up/down, space, tab, return, escape, delete, home,
+    // end, pageup, pagedown, punctuation, and plus/minus.
+    {
+      "name": "Close Tab",
+      "profile": "Safari",
+      "trigger": { "fingers": 3, "zone": "Top Edge", "gesture": { "type": "swipe", "direction": "down" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+w" }
+    },
+    // Mouse click: left, right, middle, back, forward; count 1–3; optional modifiers.
+    {
+      "name": "Cmd-Click",
+      "enabled": false,
+      "trigger": { "fingers": 4, "gesture": "tap" },
+      "action": { "type": "mouseClick", "button": "left", "count": 1, "modifiers": ["cmd"] }
+    },
+    // Media and system keys: volumeUp/Down, mute, brightnessUp/Down, keyboardBacklightUp/Down,
+    // playPause, next, previous, fastForward, rewind. "fine" gives quarter steps.
+    {
+      "name": "Mute",
+      "enabled": false,
+      "trigger": { "fingers": 5, "gesture": "tap" },
+      "action": { "type": "systemKey", "key": "mute" }
+    },
+    // System commands as a string: missionControl, appExpose, showDesktop, launchpad,
+    // notificationCenter, spotlight, nextSpace, previousSpace, lockScreen, sleepDisplay,
+    // dictation, siri, forceQuitDialog …
+    {
+      "name": "Mission Control",
+      "enabled": false,
+      "trigger": { "fingers": 4, "gesture": { "type": "swipe", "direction": "up" } },
+      "action": { "type": "system", "command": "missionControl" }
+    },
+    // … or as an object when they take a parameter.
+    {
+      "name": "Desktop 2",
+      "enabled": false,
+      "trigger": { "fingers": 4, "zone": "Top Edge", "gesture": { "type": "swipe", "direction": "down" } },
+      "action": { "type": "system", "command": { "type": "switchToSpace", "space": 2 } }
+    },
+    {
+      "name": "Screenshot",
+      "enabled": false,
+      "trigger": { "fingers": 4, "zone": "Bottom Edge", "gesture": { "type": "swipe", "direction": "up" } },
+      "action": { "type": "system", "command": { "type": "screenshot", "kind": "selection" } }
+    },
+    // Open a URL or a file (optionally with a given app).
+    {
+      "name": "Open Docs",
+      "enabled": false,
+      "trigger": { "fingers": 3, "zone": "Far Right", "gesture": { "type": "swipe", "direction": "up" } },
+      "action": { "type": "openURL", "url": "https://github.com/neriat/magic-touch" }
+    },
+    {
+      "name": "Open Downloads",
+      "enabled": false,
+      "trigger": { "fingers": 3, "zone": "Far Right", "gesture": { "type": "swipe", "direction": "down" } },
+      "action": { "type": "openFile", "path": "~/Downloads" }
+    },
+    // Run a Shortcuts shortcut by name.
+    {
+      "name": "Run Shortcut",
+      "enabled": false,
+      "trigger": { "fingers": 3, "zone": "Far Right", "gesture": { "type": "doubleTap" } },
+      "action": { "type": "shortcut", "name": "My Shortcut" }
+    },
+    // AppleScript (compiled once and cached; the first use may ask for Automation permission).
+    {
+      "name": "Say Hi",
+      "enabled": false,
+      "trigger": { "fingers": 2, "zone": "topRight", "gesture": { "type": "longPress" } },
+      "action": { "type": "appleScript", "source": "say \"hi\"" }
+    },
+    // Shell command, run with "/bin/zsh -lc"; $MT_RULE_NAME, $MT_FINGERS and $MT_GESTURE are set.
+    {
+      "name": "Shell Example",
+      "enabled": false,
+      "cooldownMs": 1000,
+      "trigger": { "fingers": 1, "zone": "bottomRight", "gesture": { "type": "longPress" } },
+      "action": { "type": "shell", "command": "echo \"$MT_RULE_NAME\" >> /tmp/magic-touch.txt", "timeoutSec": 10 }
+    },
+    // Window management: leftHalf, rightHalf, topHalf, bottomHalf, maximize, center, restore,
+    // minimize, close, fullscreenToggle, nextDisplay.
+    {
+      "name": "Left Half",
+      "enabled": false,
+      "trigger": { "fingers": 3, "zone": "Left Edge", "gesture": { "type": "swipe", "direction": "left" } },
+      "action": { "type": "window", "command": "leftHalf" }
+    },
+    // A sequence runs its steps in order (at most 20 steps, 3 levels deep).
+    {
+      "name": "Sequence Example",
+      "enabled": false,
+      "trigger": { "fingers": 4, "zone": "Left Edge", "gesture": { "type": "doubleTap" } },
+      "action": {
+        "type": "sequence",
+        "delayMs": 100,
+        "steps": [{ "type": "keyShortcut", "keys": "cmd+t" }, { "type": "keyShortcut", "keys": "cmd+l" }]
+      }
+    },
+    // "none" blocks a gesture without doing anything.
+    {
+      "name": "Block Example",
+      "enabled": false,
+      "priority": 5,
+      "trigger": { "fingers": 3, "zone": "Center", "gesture": "doubleTap" },
+      "action": "none"
+    }
+  ]
+}

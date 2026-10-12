@@ -25,7 +25,8 @@ magic-touch/
 │   │   ├── CMultitouch/ (include/CMultitouch.h, module.modulemap, layout_checks.c)
 │   │   ├── MTSBridge/  TouchCore/  GestureEngine/  ConfigModel/  ConfigStore/
 │   │   ├── ActionKit/  SystemIntegration/  MagicTouchUI/
-│   │   └── mtdump/  (executable)
+│   │   ├── TouchScript/  MagicTouchRuntime/  MTCtlCore/  EngineTestSupport/
+│   │   └── mtctl/  (executable)
 │   └── Tests/
 │       ├── TouchCoreTests/  GestureEngineTests/  ConfigTests/  ActionKitTests/
 │       └── Fixtures/ (*.mtrec + *.expected.json, configs/*.json)
@@ -48,7 +49,7 @@ let package = Package(
   name: "MagicTouchKit",
   platforms: [.macOS("26.0")],
   products: [ .library(name: "MagicTouchKit", targets: ["MTSBridge","TouchCore","GestureEngine","ConfigModel","ConfigStore","ActionKit","SystemIntegration","MagicTouchUI"]),
-              .executable(name: "mtdump", targets: ["mtdump"]) ],
+              .executable(name: "mtctl", targets: ["mtctl"]) ],
   targets: [
     .target(name: "CMultitouch"),
     .target(name: "MTSBridge", dependencies: ["CMultitouch","TouchCore"]),
@@ -59,7 +60,7 @@ let package = Package(
     .target(name: "ActionKit", dependencies: ["ConfigModel"]),
     .target(name: "SystemIntegration", dependencies: ["TouchCore","ConfigModel"]),
     .target(name: "MagicTouchUI", dependencies: ["TouchCore","GestureEngine","ConfigModel","ConfigStore","ActionKit","SystemIntegration"]),
-    .executableTarget(name: "mtdump", dependencies: ["MTSBridge","TouchCore"]),
+    .executableTarget(name: "mtctl", dependencies: ["MTCtlCore"]),   // commands live in MTCtlCore (testable)
     .testTarget(name: "GestureEngineTests", dependencies: ["GestureEngine"], resources: [.copy("../Fixtures")]),
     // … other test targets
   ],
@@ -111,7 +112,7 @@ schemes:
   MagicTouch: { build: { targets: { MagicTouch: all } }, test: { targets: [MagicTouchUITests] } }
 ```
 
-- Use `Config/Signing.xcconfig`, which is git-ignored, with a committed template. It holds `MT_TEAM_ID` and `MT_SIGN_IDENTITY`. The committed `Config/Base.xcconfig` is the base configuration of both targets: it defaults to ad-hoc signing (`MT_SIGN_IDENTITY = -`) and then does `#include? "Signing.xcconfig"`. The Debug `CODE_SIGN_IDENTITY` is `$(MT_SIGN_IDENTITY)`, so **ad-hoc signing is the default** when no team is configured. `make build SIGN=adhoc` forces it, and `MT_TEAM_ID=… make build` signs with Apple Development.
+- Use `Config/Signing.xcconfig`, which is git-ignored, with a committed template. It holds `MT_TEAM_ID` and `MT_SIGN_IDENTITY`. The committed `Config/Base.xcconfig` is the base configuration of both targets: it defaults to ad-hoc signing (`MT_SIGN_IDENTITY = -`) and then does `#include? "Signing.xcconfig"`. The Debug `CODE_SIGN_IDENTITY` is `$(MT_SIGN_IDENTITY)`, so **ad-hoc signing is the default** when no team is configured. `make build SIGN=adhoc` forces it, and `MT_TEAM_ID=… make build` signs with Apple Development. When no team is set and the `make dev-cert` identity exists, the Makefile signs with it (`SIGN=dev`, hardened runtime off for Debug), see [09 §1.2](09-system-integration.md#12-stable-signing-for-development-important).
 - Xcode turns the hardened runtime off for ad-hoc ("Sign to Run Locally") Debug builds, because the Debug dylib would otherwise fail library validation. Team-signed and Release builds keep `ENABLE_HARDENED_RUNTIME = YES`. The UI test target sets it to `NO`, so the XCTest runner can load the test bundle.
 - `Info.plist` is committed (`GENERATE_INFOPLIST_FILE = NO`). `PRODUCT_NAME` is `Magic Touch`, so the bundle is `Magic Touch.app`.
 - Pin the minimum package versions that support macOS 26. Commit `Package.resolved`. Because the generated project is not committed, the app's pins live in `Config/Package.resolved`. `make generate` copies the file into the project, and `make resolve` re-resolves the packages and copies it back.
@@ -124,12 +125,16 @@ schemes:
 | `bootstrap` | `brew bundle` (xcodegen, swiftlint, swift-format, create-dmg) |
 | `generate` | `xcodegen generate`, then copy `Config/Package.resolved` into the project |
 | `resolve` | Re-resolve the app's remote packages and save `Config/Package.resolved` |
-| `build` | `xcodebuild -scheme MagicTouch -configuration Debug build`. App targets treat warnings as errors. Ad-hoc signed unless `MT_TEAM_ID` is set |
+| `build` | `xcodebuild -scheme MagicTouch -configuration Debug build`. App targets treat warnings as errors. Signed with the team (`MT_TEAM_ID`), else the `make dev-cert` identity, else ad hoc |
 | `test` | `test-package` (`swift test --package-path Packages/MagicTouchKit`), then `test-ui` (`xcodebuild test`, UI smoke) |
 | `lint` | `swift-format lint --strict -r` over the Swift sources, and `swiftlint --strict` |
 | `format` | `swift-format format --in-place` over the Swift sources |
 | `run` | build and open the app |
-| `dump` | `swift run --package-path Packages/MagicTouchKit mtdump` |
+| `dump` | `swift run --package-path Packages/MagicTouchKit mtctl dump` |
+| `mtctl` | `swift build --product mtctl` |
+| `dev-cert` | `scripts/dev-cert.sh`: the local "Magic Touch Dev" signing identity ([09 §1.2](09-system-integration.md#12-stable-signing-for-development-important)) |
+| `grant` | `build`, then `mtctl doctor --fix --app …` |
+| `e2e` | `build`, `mtctl`, then `scripts/e2e.sh` (local only) |
 | `dmg` | release build, then `scripts/make-dmg.sh` |
 
 ## 5. Versioning
@@ -207,6 +212,6 @@ Install with `brew install --cask neriat/tap/magic-touch`.
 - Format with `swift-format` (4-space indent, line width 120). Lint with SwiftLint, using a light rule set.
 - No force unwraps or `try!` outside tests and static resources.
 - All public types in `MagicTouchKit` have doc comments.
-- Use `Logger` instead of `print`. The exception is `mtdump`.
+- Use `Logger` instead of `print`. The exception is `mtctl` (`MTCtlCore` and `mtctl`).
 - Files are under 400 lines. Each recognizer lives in its own file under `GestureEngine/Recognizers/`.
 - Previews: every SwiftUI view in `MagicTouchUI` has a `#Preview`, using fake data from `PreviewFixtures`. Example: a `FakeTouchSource` that plays back a bundled `.mtrec` file, so the canvas and Playground can be previewed without hardware.

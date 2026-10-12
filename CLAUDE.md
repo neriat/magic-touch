@@ -22,13 +22,15 @@ You are implementing **Magic Touch**, a macOS 26+ menu-bar app for custom trackp
 - `make bootstrap` installs the tools.
 - `make generate` creates the Xcode project from `project.yml`.
 - `make build`, `make test`, `make lint` and `make run` do what their names say.
-- `make dump` streams raw touch frames (`mtdump`; becomes `mtctl dump` in M3).
+- `make dump` streams raw touch frames (`mtctl dump`).
+- `make dev-cert` creates the local signing identity once; `make grant` walks through the app's Accessibility grant.
+- `make e2e` runs `scripts/e2e.sh` (local only; needs Accessibility for the terminal).
 - From M3: `mtctl validate | simulate | replay | run-action | listen | doctor | watch-events` and `scripts/e2e.sh`.
 
 ## Conventions
 - Swift 6 language mode with strict concurrency, and zero warnings.
 - Use Swift Testing (`@Test`) for unit tests and XCUITest for UI smoke tests.
-- Use `os.Logger` (subsystem `com.magictouch.app`), never `print`. The exceptions are the CLI tools (`mtdump`, `mtctl`), which print to stdout.
+- Use `os.Logger` (subsystem `com.magictouch.app`), never `print`. The exception is the CLI (`mtctl`), which print to stdout.
 - Put user-facing strings in `Localizable.xcstrings`.
 - Use no force unwraps outside tests.
 - Do not add third-party dependencies beyond Sparkle (and KeyboardShortcuts in Phase 2) without updating `docs/SPEC.md §5`.

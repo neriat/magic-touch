@@ -2,6 +2,7 @@ import ConfigModel
 import EngineTestSupport
 import GestureEngine
 import Testing
+import TouchScript
 
 @Suite("Settling")
 struct SettlingTests {

@@ -1,0 +1,268 @@
+import ActionKit
+import ConfigModel
+import ConfigStore
+import Foundation
+import GestureEngine
+import MTSBridge
+import Observation
+import SystemIntegration
+import TouchCore
+import os
+
+/// Something the runtime did, for the menu bar, the HUD and `mtctl`.
+public enum RuntimeEvent: Sendable {
+    /// A rule fired and its action ran (or was skipped).
+    case triggered(TriggerRecord)
+    /// An engine output (only with ``MagicTouchRuntime/Options/emitsEngineOutputs``).
+    case engine(EngineOutput)
+    /// The config was loaded or reloaded.
+    case configLoaded(ConfigUpdate)
+    /// Enabled, paused, dry run, issues or devices changed.
+    case stateChanged
+}
+
+/// The working product without UI (docs/02 §3): config, touch input, engine, actions,
+/// permissions, the frontmost app and the activity log. The app and `mtctl` both run it.
+@MainActor
+@Observable
+public final class MagicTouchRuntime {
+    // MARK: Components
+
+    /// How the runtime was set up.
+    @ObservationIgnored public let options: Options
+    /// The config store.
+    @ObservationIgnored public let config: ConfigStore
+    /// The gesture engine.
+    @ObservationIgnored public let engine: GestureEngine
+    /// The action dispatcher.
+    @ObservationIgnored public let dispatcher: ActionDispatcher
+    /// Permissions.
+    @ObservationIgnored public let permissions: PermissionCenter
+    /// The frontmost app.
+    @ObservationIgnored public let frontmost: FrontmostAppObserver
+    /// The activity log, recent triggers and issues.
+    @ObservationIgnored public let activity: ActivityLog
+    /// The touch source (`nil` for manual frames).
+    @ObservationIgnored public let touchSource: (any TouchSource)?
+
+    // MARK: State
+
+    /// The global switch.
+    public internal(set) var isEnabled = true
+    /// Paused until this date.
+    public internal(set) var pausedUntil: Date?
+    /// Dry run turned on from the menu (the config's `globalDryRun` also applies).
+    public internal(set) var menuDryRun = false
+    /// The compiled rules the engine runs.
+    public internal(set) var ruleSet = CompiledRuleSet.empty
+    /// The active config.
+    public internal(set) var snapshot: ConfigSnapshot?
+    /// The issues (mirrors ``ActivityLog/issues``, observable).
+    public internal(set) var issues: [Issue] = []
+    /// The recent triggers, newest first (observable).
+    public internal(set) var recentTriggers: [TriggerRecord] = []
+    /// Whether the first load created the default config (first launch).
+    public internal(set) var createdDefaultConfig = false
+    /// The last config load error (the previous rules stay active).
+    public internal(set) var configError: ConfigLoadError?
+
+    /// Called for every runtime event.
+    @ObservationIgnored public var onEvent: ((RuntimeEvent) -> Void)?
+
+    @ObservationIgnored var rulesByID: [UUID: Rule] = [:]
+    @ObservationIgnored let manualClock: ManualClock?
+    @ObservationIgnored var consumer: Task<Void, Never>?
+    @ObservationIgnored var pending: [Task<Void, Never>] = []
+    @ObservationIgnored var statusTask: Task<Void, Never>?
+    @ObservationIgnored var pauseTask: Task<Void, Never>?
+    @ObservationIgnored var statusDirty = true
+    @ObservationIgnored var deviceMonitor: DeviceEventMonitor?
+    @ObservationIgnored var started = false
+    @ObservationIgnored let startedAt = Date()
+    @ObservationIgnored let logger = Logger(subsystem: "com.magictouch.app", category: "runtime")
+
+    enum StateKey {
+        static let enabled = "MTEnabled"
+        static let dryRun = "MTDryRun"
+        static let pausedUntil = "MTPausedUntil"
+    }
+
+    /// Creates a runtime. Nothing runs until ``start()``.
+    public init(options: Options, services: Services? = nil) {
+        self.options = options
+        let services = services ?? .live()
+        let environment = ValidationEnvironment(appExists: { LiveWorkspace.isInstalled($0) })
+        config = ConfigStore(
+            url: options.configURL, allowsWriting: options.allowsConfigWrites, environment: environment)
+        switch options.source {
+        case .manual:
+            let clock = ManualClock(start: 0)
+            manualClock = clock
+            engine = GestureEngine(clock: clock, autoTick: false)
+            touchSource = nil
+        case .live:
+            manualClock = nil
+            engine = GestureEngine()
+            let manager = DeviceManager(provider: MultitouchBridge.shared)
+            touchSource = manager
+            deviceMonitor = DeviceEventMonitor.forwarding(to: manager)
+        case .touchSource(let source):
+            manualClock = nil
+            engine = GestureEngine()
+            touchSource = source
+        }
+        dispatcher = ActionDispatcher(
+            poster: services.poster, workspace: services.workspace, scripts: services.scripts,
+            windows: services.windows, system: services.system, permissions: services.permissions)
+        permissions = PermissionCenter()
+        frontmost = FrontmostAppObserver(override: options.frontmostOverride)
+        activity = ActivityLog(fileURL: options.logFileURL)
+        restoreState()
+    }
+
+    // MARK: Lifecycle
+
+    /// Loads the config, starts touch input, the engine, config watching and the status file.
+    public func start() async {
+        guard !started else { return }
+        started = true
+        config.onUpdate = { [weak self] update in self?.apply(update) }
+        let defaultData: (() throws -> Data)? =
+            options.allowsConfigWrites
+            ? { try StarterPack.data(system: .init(threeFingerTapLookUp: SystemGestureReader.threeFingerTapLookUp)) }
+            : nil
+        let update = config.load(defaultData: defaultData)
+        createdDefaultConfig = update.createdDefault
+
+        permissions.onChange = { [weak self] _ in self?.permissionsChanged() }
+        permissionsChanged()
+        frontmost.onChange = { [weak self] _ in self?.pushContext() }
+        frontmost.start()
+
+        await pushContextNow()
+        if let touchSource {
+            let frames = touchSource.hub.frames()
+            await engine.start(frames: frames)
+            startConsumer()
+            touchSource.start()
+            deviceMonitor?.start()
+            observeTouchSource()
+        }
+        if options.watchConfig { config.startWatching() }
+        if options.statusFileURL != nil { startStatusWriter() }
+        logStartup()
+    }
+
+    /// Stops everything.
+    public func stop() {
+        consumer?.cancel()
+        consumer = nil
+        statusTask?.cancel()
+        statusTask = nil
+        pauseTask?.cancel()
+        config.stopWatching()
+        frontmost.stop()
+        deviceMonitor?.stop()
+        touchSource?.stop()
+        let engine = engine
+        Task { await engine.stop() }
+        writeStatusNow()
+    }
+
+    // MARK: Controls
+
+    /// Turns Magic Touch on or off.
+    public func setEnabled(_ enabled: Bool) {
+        guard enabled != isEnabled else { return }
+        isEnabled = enabled
+        options.stateStore?.set(enabled, forKey: StateKey.enabled)
+        activity.write("STATE", enabled ? "Enabled" : "Disabled")
+        stateChanged()
+    }
+
+    /// Turns the menu's dry run on or off.
+    public func setDryRun(_ dryRun: Bool) {
+        guard dryRun != menuDryRun else { return }
+        menuDryRun = dryRun
+        options.stateStore?.set(dryRun, forKey: StateKey.dryRun)
+        activity.write("STATE", dryRun ? "Dry run on (gestures are logged, actions don't run)" : "Dry run off")
+        stateChanged()
+    }
+
+    /// Pauses until `date`; `nil` resumes.
+    public func pause(until date: Date?) {
+        pausedUntil = date.flatMap { $0 > Date() ? $0 : nil }
+        options.stateStore?.set(pausedUntil, forKey: StateKey.pausedUntil)
+        schedulePauseEnd()
+        if let pausedUntil {
+            activity.write("STATE", "Paused until \(pausedUntil.formatted(date: .abbreviated, time: .shortened))")
+        } else {
+            activity.write("STATE", "Resumed")
+        }
+        stateChanged()
+    }
+
+    /// Whether Magic Touch is paused right now.
+    public var isPaused: Bool { pausedUntil.map { $0 > Date() } ?? false }
+
+    /// Whether gestures are recognized without running actions.
+    public var isDryRun: Bool { menuDryRun || (snapshot?.config.settings.globalDryRun ?? false) }
+
+    /// Reloads the config file now.
+    public func reloadConfig() {
+        config.reload(force: true)
+    }
+
+    // MARK: Simulation and replay
+
+    /// Runs `frames` through the engine (manual source only), executing actions when
+    /// ``Options/execute`` is set. Ticks every 16 ms between frames and for `drain` seconds after
+    /// the last one. With `speed` > 0, waits between frames (1 = real time).
+    public func play(_ frames: [TouchFrame], drain: Double = 1.0, speed: Double = 0) async {
+        guard let clock = manualClock else { return }
+        let tick = 0.016
+        var last: Double?
+        for frame in frames {
+            if let start = last {
+                var time = start + tick
+                while time < frame.timestamp - 1e-9 {
+                    clock.set(time)
+                    await handle(await engine.tick(now: time))
+                    time += tick
+                }
+                if speed > 0, frame.timestamp > start {
+                    try? await Task.sleep(for: .seconds((frame.timestamp - start) / speed))
+                }
+            }
+            clock.set(frame.timestamp)
+            await handle(await engine.process(frame))
+            last = frame.timestamp
+        }
+        if let end = last {
+            var time = end + tick
+            while time <= end + drain {
+                clock.set(time)
+                await handle(await engine.tick(now: time))
+                time += tick
+            }
+        }
+        await waitForPendingActions()
+    }
+
+    /// Waits for actions that run in the background (scripts).
+    public func waitForPendingActions() async {
+        while !pending.isEmpty {
+            let tasks = pending
+            pending.removeAll()
+            for task in tasks { await task.value }
+        }
+    }
+
+    /// Updates the device traits the engine uses (for simulate/replay with a known device).
+    public func setDeviceTraits(_ traits: [UInt64: DeviceTraits]) async {
+        manualDeviceTraits = traits
+        await pushContextNow()
+    }
+
+    @ObservationIgnored var manualDeviceTraits: [UInt64: DeviceTraits] = [:]
+}

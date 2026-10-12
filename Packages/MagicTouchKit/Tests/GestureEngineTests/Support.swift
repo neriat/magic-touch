@@ -3,6 +3,7 @@ import EngineTestSupport
 import Foundation
 import GestureEngine
 import TouchCore
+import TouchScript
 
 /// Shared zones for the engine tests.
 enum TestZones {
