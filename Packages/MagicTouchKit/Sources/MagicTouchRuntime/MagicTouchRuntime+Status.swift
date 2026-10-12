@@ -1,0 +1,70 @@
+import ActionKit
+import ConfigModel
+import ConfigStore
+import Foundation
+import GestureEngine
+import MTSBridge
+import Observation
+import SystemIntegration
+import TouchCore
+import os
+
+extension MagicTouchRuntime {
+    // MARK: Status file
+
+    func startStatusWriter() {
+        statusTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if self.statusDirty { self.writeStatusNow() }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    /// The current status, as written to the status file.
+    public func currentStatus() -> RuntimeStatus {
+        let bundle = Bundle.main
+        let version = options.appVersion
+        let devices = (touchSource?.devices ?? []).map {
+            RuntimeStatus.Device(id: $0.id, name: $0.name, builtIn: $0.isBuiltIn, running: $0.isRunning)
+        }
+        let touch: String =
+            switch touchSource?.status {
+            case .running: "running"
+            case .noDevices: "noDevices"
+            case .unavailable(let reason): "unavailable: \(reason)"
+            case .stopped: "stopped"
+            case nil: "simulated"
+            }
+        let loaded = snapshot?.loaded
+        return RuntimeStatus(
+            version: RuntimeStatus.formatVersion, updatedAt: Date(),
+            process: RuntimeStatus.Process(
+                pid: ProcessInfo.processInfo.processIdentifier, version: version, bundlePath: bundle.bundlePath,
+                signing: CodeSigningInfo.read(at: bundle.bundleURL), startedAt: startedAt),
+            enabled: isEnabled, pausedUntil: pausedUntil, paused: isPaused, dryRun: isDryRun,
+            permissions: [
+                "accessibility": permissions.accessibility.rawValue,
+                "inputMonitoring": permissions.inputMonitoring.rawValue,
+            ],
+            touch: touch, devices: devices,
+            config: RuntimeStatus.Config(
+                path: options.configURL.path, rules: loaded?.totalRules ?? 0, active: ruleSet.rules.count,
+                skipped: (loaded?.skippedRules.count ?? 0) + ruleSet.invalid.count, error: configError?.description,
+                loadedAt: snapshot?.loadedAt),
+            issues: activity.issues, eventTap: RuntimeStatus.EventTap(state: "notStarted (arrives in M4)"),
+            suppression: RuntimeStatus.Suppression(leaked: 0, swallowed: 0),
+            recentTriggers: Array(activity.recent.prefix(20)))
+    }
+
+    func writeStatusNow() {
+        guard let url = options.statusFileURL else { return }
+        statusDirty = false
+        do {
+            try ConfigStore.atomicWrite(try currentStatus().encoded(), to: url)
+        } catch {
+            logger.error("Could not write the status file: \(String(describing: error), privacy: .public)")
+        }
+    }
+}

@@ -3,6 +3,7 @@ import EngineTestSupport
 import Foundation
 import GestureEngine
 import Testing
+import TouchScript
 
 @Suite("Profiles")
 struct ProfileTests {
