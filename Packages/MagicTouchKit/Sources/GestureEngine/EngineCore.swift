@@ -25,7 +25,7 @@ struct Candidate: Sendable {
 
     var isActive: Bool { outcome == .active }
 
-    /// The state shown in the Playground.
+    /// The per-device session state (snapshots for `mtctl` and tests).
     var displayState: RecognizerState {
         if case .lost(let reason) = outcome { return .failed(reason) }
         return recognizer.state
@@ -60,6 +60,8 @@ struct EngineCore {
     var claim = ClaimState.none
     var claimClearAt: Double?
     var serial: UInt32 = 0
+    /// The last key press from the keyboard tap (frame timebase), see ``noteKeyDown(_:)``.
+    var typedAt: Double?
     /// Outputs produced since the last ``drainOutputs()``.
     var outputs: [EngineOutput] = []
     let claimCell: ClaimStateCell
@@ -108,6 +110,22 @@ struct EngineCore {
         activation = Self.activation(of: ruleSet, in: context)
     }
 
+    /// Records a key press (frame timebase) for "ignore after typing" (docs/09 §5).
+    mutating func noteKeyDown(_ time: Double) {
+        if typedAt.map({ time > $0 }) ?? true { typedAt = time }
+    }
+
+    /// Drops every session, pending double-tap and deferred tap without firing anything, and
+    /// clears the claim. Used when the system sleeps, the user switches away or the screen locks
+    /// (docs/09 §6).
+    mutating func reset() {
+        devices.removeAll()
+        pendingTaps.removeAll()
+        deferred.removeAll()
+        claimClearAt = nil
+        if claim.claimed { setClaim(ClaimState(packed: UInt64(claim.sessionSerial) << 32)) }
+    }
+
     /// Processes one frame.
     mutating func process(_ frame: TouchFrame) {
         let now = frame.timestamp
@@ -153,7 +171,7 @@ struct EngineCore {
     ) {
         serial &+= 1
         var session = Session(id: UUID(), serial: serial, deviceID: deviceID, startTime: now, scale: scale)
-        if ruleSet.ignoreAfterTyping > 0, let lastKey = context.lastKeyDown,
+        if ruleSet.ignoreAfterTyping > 0, let lastKey = [context.lastKeyDown, typedAt].compactMap(\.self).max(),
             now - lastKey >= 0, now - lastKey < ruleSet.ignoreAfterTyping
         {
             session.ignored = true

@@ -16,6 +16,9 @@ public struct EngineContext: Sendable, Hashable {
     public var lastKeyDown: Double?
     /// Per-device geometry. Unknown devices use a 16:10 aspect ratio.
     public var devices: [UInt64: DeviceTraits]
+    /// Whether the system's tap to click is on (docs/09 §4). When it is off, a tap makes no
+    /// click, so tap-family claims don't suppress clicks (docs/04 §7).
+    public var tapToClick: Bool
 
     /// Creates a context.
     public init(
@@ -24,7 +27,8 @@ public struct EngineContext: Sendable, Hashable {
         paused: Bool = false,
         dryRun: Bool = false,
         lastKeyDown: Double? = nil,
-        devices: [UInt64: DeviceTraits] = [:]
+        devices: [UInt64: DeviceTraits] = [:],
+        tapToClick: Bool = true
     ) {
         self.frontmostBundleID = frontmostBundleID
         self.enabled = enabled
@@ -32,6 +36,7 @@ public struct EngineContext: Sendable, Hashable {
         self.dryRun = dryRun
         self.lastKeyDown = lastKeyDown
         self.devices = devices
+        self.tapToClick = tapToClick
     }
 
     /// The traits of `deviceID`, or the 16:10 built-in default.

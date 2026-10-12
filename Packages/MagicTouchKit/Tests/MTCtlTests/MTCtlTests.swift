@@ -176,3 +176,54 @@ func badPhrasesFail(_ phrase: String) {
     #expect(await MTCtl.run(["validate", folder.appending(path: "missing.json").path]) == 1)
     #expect(await MTCtl.run(["bogus"]) == 1)
 }
+
+// MARK: - doctor --export (docs/09 §10)
+
+@Test func exportRedactsScriptSourcesAtAnyDepth() throws {
+    let config = """
+        {"schemaVersion": 1, "rules": [
+          {"name": "Shell", "trigger": {"fingers": 1, "gesture": "longPress"},
+           "action": {"type": "shell", "command": "echo secret-token"}},
+          {"name": "Seq", "trigger": {"fingers": 2, "gesture": "longPress"},
+           "action": {"type": "sequence", "steps": [
+             {"type": "appleScript", "source": "display dialog \\"hidden\\""},
+             {"type": "keyShortcut", "keys": "cmd+w"}]}}
+        ]}
+        """
+    let redacted = String(bytes: DiagnosticsExport.redactingScripts(in: Data(config.utf8)), encoding: .utf8) ?? ""
+    #expect(!redacted.contains("secret-token"))
+    #expect(!redacted.contains("hidden"))
+    #expect(redacted.contains("<redacted: 17 characters>"))
+    #expect(redacted.contains("cmd+w"))
+    #expect(redacted.contains("\"Seq\""))
+    let broken = String(bytes: DiagnosticsExport.redactingScripts(in: Data("{ nope".utf8)), encoding: .utf8) ?? ""
+    #expect(broken.contains("not valid JSON"))
+}
+
+@Test func exportRedactsScriptOutputInTheStatusFile() throws {
+    let status = #"{"recentTriggers": [{"ruleName": "Shell", "output": "secret", "details": ["shell exit 0"]}]}"#
+    let redacted = String(bytes: DiagnosticsExport.redactingOutputs(in: Data(status.utf8)), encoding: .utf8) ?? ""
+    #expect(!redacted.contains("\"secret\""))
+    #expect(redacted.contains("shell exit 0"))
+}
+
+@Test func exportDestinationAddsZipOrAFileName() throws {
+    #expect(DiagnosticsExport.destinationURL(for: "/tmp/bundle.zip").path == "/tmp/bundle.zip")
+    #expect(DiagnosticsExport.destinationURL(for: "/tmp/nonexistent-bundle-\(UUID())").pathExtension == "zip")
+    let folder = DiagnosticsExport.destinationURL(for: FileManager.default.temporaryDirectory.path)
+    #expect(folder.lastPathComponent.hasPrefix("MagicTouch-Diagnostics-"))
+}
+
+@Test func exportWritesAZipWithTheReport() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "mt-export-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let config = folder.appending(path: "config.json")
+    try Data(#"{"schemaVersion": 1, "rules": []}"#.utf8).write(to: config)
+    let zip = folder.appending(path: "out.zip")
+    let checks = [DoctorCheck(id: "macos", status: .ok, title: "macOS", detail: "26")]
+    let request = DiagnosticsExport.Request(path: zip.path, configURL: config, logHours: 0.01, json: true)
+    let code = try await DiagnosticsExport.run(request, checks: checks)
+    #expect(code == .success)
+    #expect(FileManager.default.fileExists(atPath: zip.path))
+}

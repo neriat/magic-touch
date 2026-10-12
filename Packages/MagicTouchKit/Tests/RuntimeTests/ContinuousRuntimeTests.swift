@@ -124,4 +124,9 @@ private func temporaryFolder() throws -> URL {
     #expect(DebugSimulationRequest(url: url) == request)
     #expect(DebugSimulationRequest(url: try #require(URL(string: "magictouch://debug/simulate?gesture=x"))) == nil)
     #expect(DebugSimulationRequest(url: try #require(URL(string: "magictouch://reload"))) == nil)
+    var safari = request
+    safari.frontmost = "com.apple.Safari"
+    let safariURL = try #require(safari.url)
+    #expect(safariURL.absoluteString.hasSuffix("&frontmost=com.apple.Safari"))
+    #expect(DebugSimulationRequest(url: safariURL) == safari)
 }

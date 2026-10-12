@@ -112,16 +112,21 @@ enum SimulateCommand {
             options: .init(
                 jitter: options.jitter, staggerMs: options.staggerMs, device: options.device, holdMs: options.holdMs)
         ).frames()
+        let profiles = runtime.profileActivity
         if options.json {
-            Console.json([
+            var object: [String: Any] = [
                 "event": "simulate", "gesture": options.phrase.summary, "start": [start.0, start.1],
                 "frames": frames.count, "execute": options.execute, "config": url.path,
-            ])
+                "frontmost": profiles.app ?? "", "profiles": profiles.active,
+            ]
+            if let disabledBy = profiles.disabledBy { object["disabledBy"] = disabledBy }
+            Console.json(object)
         } else {
             let place = options.zone.map { " in \($0)" } ?? ""
             print(
                 "simulating \"\(options.phrase.summary)\"\(place) at (\(format(start.0)), \(format(start.1))), "
                     + "\(frames.count) frames, config \(url.path)\(options.execute ? "" : " — dry run")")
+            print("frontmost \(profiles.app ?? "unknown"), profiles: \(profiles.summary)")
         }
         runtime.onEvent = { printer.handle($0) }
         await runtime.play(frames)

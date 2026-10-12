@@ -158,4 +158,28 @@ struct SystemGestureReaderTests {
         #expect(gestures["TrackpadPinch"]?.suppressible == true)
         #expect(gestures["TrackpadFourFingerVertSwipeGesture"]?.suppressible == false)
     }
+
+    @Test func tapToClickIsReadFromClicking() {
+        let off = SystemGestureReader.gestures { _ in nil }.first { $0.id == "Clicking" }
+        #expect(off?.enabled == false)  // macOS default: tap to click off
+        let on = SystemGestureReader.gestures { $0 == "Clicking" ? 1 : nil }.first { $0.id == "Clicking" }
+        #expect(on?.enabled == true)
+    }
+}
+
+/// What the device watchdog counts as "the user is using the trackpad" (docs/03 §5).
+struct TrackpadActivityTests {
+    @Test func trackpadScrollsAndGesturesCount() {
+        #expect(TapEvent(kind: .scroll, scrollPhase: 1).isTrackpadActivity)
+        #expect(TapEvent(kind: .scroll, scrollPhase: 2).isTrackpadActivity)
+        #expect(TapEvent(kind: .gesture).isTrackpadActivity)
+        #expect(TapEvent(kind: .gestureEnd).isTrackpadActivity)
+    }
+
+    @Test func wheelsMomentumClicksAndOwnEventsDoNot() {
+        #expect(!TapEvent(kind: .scroll).isTrackpadActivity)  // a mouse wheel has no phase
+        #expect(!TapEvent(kind: .scroll, momentumPhase: 2).isTrackpadActivity)
+        #expect(!TapEvent(kind: .mouseDown(button: 0)).isTrackpadActivity)
+        #expect(!TapEvent(kind: .gesture, marked: true).isTrackpadActivity)
+    }
 }

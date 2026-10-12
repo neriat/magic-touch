@@ -18,7 +18,8 @@ extension MagicTouchRuntime {
 
     func pushContextNow() async {
         var context = EngineContext(
-            frontmostBundleID: frontmost.bundleID, enabled: isEnabled, paused: isPaused, dryRun: isDryRun)
+            frontmostBundleID: frontmost.bundleID, enabled: isEnabled, paused: isPaused || !suspensions.isEmpty,
+            dryRun: isDryRun, tapToClick: tapToClick)
         if let touchSource {
             for device in touchSource.devices { context.devices[device.id] = DeviceTraits(device) }
         }
@@ -66,6 +67,11 @@ extension MagicTouchRuntime {
 
     func touchSourceChanged() {
         guard let touchSource else { return }
+        let names = touchSource.devices.map { "\($0.name)\($0.isRunning ? "" : " (stopped)")" }
+        if let previous = lastDeviceNames, previous != names {
+            activity.write("STATE", "Devices: \(names.isEmpty ? "none" : names.joined(separator: ", "))")
+        }
+        lastDeviceNames = names
         if case .unavailable(let reason) = touchSource.status {
             activity.raise(
                 Issue(
@@ -85,6 +91,12 @@ extension MagicTouchRuntime {
             pausedUntil = date
             schedulePauseEnd()
         }
+    }
+
+    /// Whether the system's tap to click is on, from the built-in gestures read with the config
+    /// (docs/09 §4). Unknown (no list) counts as on, so clicks stay suppressed.
+    var tapToClick: Bool {
+        systemGestures.first { $0.id == "Clicking" }?.enabled ?? true
     }
 
     func schedulePauseEnd() {

@@ -109,9 +109,10 @@ public final class DeviceManager: TouchSource {
     }
 
     /// Records that the user is clearly using the trackpad right now (the event tap saw a
-    /// scroll or gesture event; wired in M5). Restarts silent devices (docs/03 §5).
-    public func noteTrackpadActivity(now: ContinuousClock.Instant = .now) {
-        guard isStarted, !isAsleep else { return }
+    /// scroll or gesture event). Restarts silent devices (docs/03 §5) and returns their IDs.
+    @discardableResult
+    public func noteTrackpadActivity(now: ContinuousClock.Instant = .now) -> [UInt64] {
+        guard isStarted, !isAsleep else { return [] }
         let silent = watchdog.devicesToRestart(
             runningSince: running,
             lastFrameAt: { [hub] in hub.lastFrameAt(device: $0) },
@@ -127,6 +128,7 @@ public final class DeviceManager: TouchSource {
             }
         }
         if !silent.isEmpty { markRunning() }
+        return silent
     }
 
     /// Waits until the pending debounced or delayed work finished. For tests.

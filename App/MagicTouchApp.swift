@@ -9,6 +9,7 @@ struct MagicTouchApp: App {
     @State private var coordinator: AppCoordinator
 
     init() {
+        SingleInstance.quitIfAnotherIsRunning()
         let coordinator = AppCoordinator()
         coordinator.start()
         AppDelegate.coordinator = coordinator
@@ -43,6 +44,22 @@ struct MenuBarIcon: View {
             }
         }
         .accessibilityLabel(Text("Magic Touch"))
+    }
+}
+
+/// One Magic Touch at a time (docs/09 §9): a second copy activates the first and quits.
+enum SingleInstance {
+    @MainActor
+    static func quitIfAnotherIsRunning() {
+        guard !CommandLine.arguments.contains("--uitest"), let bundleID = Bundle.main.bundleIdentifier else { return }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != me && !$0.isTerminated }
+        guard let other = others.first else { return }
+        let path = other.bundleURL?.path ?? "?"
+        Log.app.notice("Already running (pid \(other.processIdentifier), \(path, privacy: .public)); quitting")
+        other.activate()
+        exit(0)
     }
 }
 
