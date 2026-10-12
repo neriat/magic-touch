@@ -320,7 +320,7 @@ M2 implements §1–8 and §10 for tap, double-tap, long-press, swipe and edge-s
 
 **Arbitration and claims (§6–7)**
 - Candidates are kept sorted by score (ties by rule order). The highest-scored active candidate decides: if it recognized, it wins; if it is still possible, everything below waits. Tap deferral (§6.3) is this same rule, with an armed double-tap as the higher candidate that is still possible after the session ends. A deferred tap fires when its double-tap expires or fails, and is dropped (`deferralCancelled`) when the double-tap completes.
-- `suppressClicks` is set for 1- and 2-finger tap-family winners (tap-to-click makes no click for 3+ fingers). Reading the system tap-to-click setting to skip the claim when tap-to-click is off is still open (M5). A click-suppressing claim clears 150 ms after the session ends, to cover the tap-to-click pair; other claims clear after 100 ms.
+- `suppressClicks` is set for 1- and 2-finger tap-family winners (tap-to-click makes no click for 3+ fingers). Since M5 the claim skips clicks when the system's tap to click is off (`EngineContext.tapToClick`, §13). A click-suppressing claim clears 150 ms after the session ends, to cover the tap-to-click pair; other claims clear after 100 ms.
 - `claimEarly: true` on a swipe claims (scroll and gestures) when the rule is the top candidate at settle.
 - Replacing the rule set during a session makes the rest of that session ignored; the new rules apply from the next session.
 - A rule whose profile does not exist runs in the profile named "Default" (or a synthetic global one). Rules with an invalid finger count or a missing zone are skipped and listed as `invalid` in the snapshot.
@@ -368,3 +368,14 @@ M4 adds slide, pinch, rotate and tip-tap (each in its own file under `Recognizer
 - Tap/double-tap pair (same fingers and zone) → info (a new severity, `ℹ`).
 - Duplicates an enabled built-in gesture: **warning** when Magic Touch can't suppress it (Dock gestures, Look up, smart zoom, Notification Center, three-finger drag), **info** when it can (two-finger pinch/rotate, secondary click, tap to click).
 - 2-finger swipe or slide on the Whole Pad → warning; 1-finger tap, double-tap, long-press, swipe or slide on the Whole Pad → error.
+
+## 13. Implementation notes (M5)
+
+**Profiles (§8)** — resolution was in place since M2 (`CandidateFilter`): app-scoped profiles that include the frontmost app, then global profiles that don't exclude it; an enabled `disableIn(apps:)` profile that lists the app excludes every rule (`disabledInApp`); an active app-scoped rule shadows an active global rule with the same fingers, zone and gesture (`shadowed`). A `disableIn` profile's own rules run everywhere except in its listed apps. M5 adds:
+- `CompiledRuleSet.profileActivity(frontmost:)` → `ProfileActivity {app, active, disabledBy}`, the same resolution as a value (app-specific profiles first), for the status file, `mtctl simulate`/`doctor` and the log. A test checks that it agrees with the engine.
+- `mtctl simulate --frontmost` prints the profiles it resolved; `--via-app --frontmost` plays the gesture in the app with that app frontmost.
+
+**Context (§10)**
+- `EngineContext.tapToClick` (default `true`): when `false`, tap-family and tip-tap claims don't set `suppressClicks` (no click to swallow).
+- `GestureEngine(keyActivity:)`: the keyboard tap's `KeyActivityCell`, read at every frame and converted to the frame timebase (docs/09 §12). `EngineContext.lastKeyDown` still works (tests use it); the later of the two counts.
+- `GestureEngine.reset()` drops every session, pending double-tap and deferred tap without firing anything and clears the claim. The runtime calls it when the system sleeps, the user switches away or the screen locks; the context is then paused until they end.

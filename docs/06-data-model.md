@@ -143,7 +143,7 @@ public indirect enum Action: Codable, Sendable, Hashable {
 
 public struct Settings: Codable, Sendable, Hashable {
     public var thresholds: Thresholds            // all defaults from 04 §5.1
-    public var launchAtLogin: Bool               // mirrored with SMAppService status
+    public var launchAtLogin: Bool               // v1.0: not applied; the menu drives SMAppService (09 §12)
     public var showMenuBarIcon: Bool             // true; if false, reopen app to show settings
     public var showDockIcon: Bool                // false
     public var hud: HUDSettings                  // enabled, position, size, showDryRun, showErrors
