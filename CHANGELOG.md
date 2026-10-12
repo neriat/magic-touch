@@ -24,6 +24,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they touch in `config.json`, keep names, `keys` strings, `$schema`, unknown keys and your
   formatting, add no IDs, back up the file first and are refused (not written) when they would
   make a rule invalid. Hand edits made while the window is open show up live (docs/06 §1.2).
+- **G2 — Zone drawing tool.** A **Zones** section in the editor window (⌘2): the zone list
+  (presets marked, custom zones, **+ Add**, **Presets ▾**), a big trackpad canvas at your
+  trackpad's aspect ratio where you drag to draw a zone, drag to move it, use 8 handles to
+  resize it and arrow keys to nudge it (1%, ⇧ 5%), with snapping to a 5% grid and to other
+  zones' edges (toggleable) and an optional grid; and an inspector with name, color, x/y/width/
+  height in percent, **Used by N rules →**, **Reset Preset** and **Delete** (which lists the
+  rules that use the zone and moves them to Whole Pad or another zone). The rule editor shows a
+  small canvas of the rule's zone with the others dimmed; **option-drag** on it draws a new zone
+  for the rule, and **Edit Zones…** opens the Zones section. **File ▸ New Zone (⇧⌘N).** Zone
+  edits are saved in place like rule edits: renaming a zone updates the rules that name it,
+  invalid zones (under 5% × 5%, off the pad, duplicate or preset names) are refused, and undo
+  works.
 
 ### Changed
 - The app may now rewrite `config.json` when you save an edit in the rule editor; before G1 it
