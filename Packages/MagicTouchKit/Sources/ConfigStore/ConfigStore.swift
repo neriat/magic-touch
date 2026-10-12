@@ -50,8 +50,8 @@ public struct ConfigUpdate: Sendable {
 
 /// Loads, watches, backs up and (rarely) writes `config.json` (docs/06 §1).
 ///
-/// The store never rewrites a file the user edited: it writes only when creating the default
-/// config or after a migration. File changes, including editors that save by renaming a new
+/// The store writes only when creating the default config, after a migration, and when the user
+/// saves an edit in the rule editor (``saveEdit(_:expected:)``, docs/06 §1.2). File changes, including editors that save by renaming a new
 /// file over the old one, are picked up within about 100 ms. A file that cannot be used keeps
 /// the last valid config active.
 @MainActor
@@ -178,6 +178,27 @@ public final class ConfigStore {
     public func write(_ data: Data) throws {
         guard allowsWriting else { throw CocoaError(.fileWriteNoPermission) }
         try Self.atomicWrite(data, to: url)
+    }
+
+    /// The file changed on disk after the editor read it.
+    public struct ChangedOnDisk: Error, CustomStringConvertible {
+        /// A message for the editor.
+        public var description: String { "config.json changed on disk; the edit was not saved" }
+    }
+
+    /// Saves an edit the user made in the app (docs/06 §1.2): backs up the file as it is now,
+    /// writes `data` atomically and reloads at once, so the runtime and the editor see the
+    /// change without waiting for the file watcher. When `expected` is given and the file no
+    /// longer has that content (an external edit raced the GUI), nothing is written.
+    @discardableResult
+    public func saveEdit(_ data: Data, expected: Data? = nil) throws -> ConfigUpdate? {
+        guard allowsWriting else { throw CocoaError(.fileWriteNoPermission) }
+        let current = try? Data(contentsOf: url)
+        if let expected, current != expected { throw ChangedOnDisk() }
+        if let current { backUp(current) }
+        try write(data)
+        logger.notice("Saved an edit from the rule editor (\(data.count) bytes)")
+        return reload()
     }
 
     /// Writes `config` in the verbose form.

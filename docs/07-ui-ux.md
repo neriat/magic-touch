@@ -1,6 +1,6 @@
 # 07 — UI / UX
 
-> **Scope note.** Only **§0** is part of v1.0. Everything from §1 onward describes the **Phase 2 GUI**, which is deferred until the headless core works ([12](12-roadmap.md#phase-2--gui-optional-after-10)). Do not build §1–§10 unless a milestone explicitly asks for it.
+> **Scope note.** **§0** is the v1.0 interface. Everything from §1 onward describes the **Phase 2 GUI** ([12](12-roadmap.md#phase-2--gui-optional-after-10)). **G1 is implemented:** the app shape (§1), the main window with the rules list and the rule editor (§3, §3.1, §3.2) and the G1 subset of the menus (§9). Each of those sections ends with an **As built (G1)** note that says what differs from the text above it. The trackpad canvas (§2, §3.2 item 2) and the Zones screen (§4) are G2; onboarding, Settings, Profiles and the rest of §9 are G3. The Playground, Live View and Gesture Trainer were dropped from the product and are not coming back. Do not build the remaining sections unless a milestone asks for them.
 
 ## 0. v1.0 user interface: menu bar and HUD
 
@@ -43,7 +43,7 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
 - Dry Run here is the menu's own switch (persisted); the config's `settings.globalDryRun` also applies.
 - The app handles the URL scheme of [09 §9](09-system-integration.md#9-single-instance-and-url-scheme): `toggle`, `pause?minutes=N`, `resume`, `reload` and `request-accessibility` (shows the system prompt; used by `mtctl doctor --fix`); Debug builds also handle `magictouch://debug/simulate` for the e2e cases ([13 §9](13-cli-and-verification.md#9-implementation-notes-m4)).
 - Launch at Login is checked while the login item is enabled or waiting for approval ([09 §12](09-system-integration.md#12-implementation-notes-m5)).
-- There is no window in v1.0.
+- There is no window in v1.0. Since G1, **Edit Rules… (⌘,)** sits above Open Config and opens the rule editor window (§3).
 
 ### 0.3 HUD
 - The optional on-screen toast described in §8. It is enabled by default with `settings.hud.enabled`.
@@ -78,6 +78,8 @@ On first launch, the app posts one user notification: "Magic Touch is running. E
 ```
 
 - The HUD is an AppKit `NSPanel` managed by `HUDController`, not a SwiftUI scene. See §8.
+
+**As built (G1).** The scenes are the `MenuBarExtra` and one `Window("Magic Touch", id: "main")` with `.defaultLaunchBehavior(.suppressed)` and `.restorationBehavior(.disabled)`, so it never opens at launch; the menu's **Edit Rules… (⌘,)** opens it. The window switches the activation policy to `.regular` when it appears and back to `.accessory` when it closes, unless `settings.showDockIcon` is on. There is no onboarding window yet (G3).
 
 ## 2. Visual language
 
@@ -200,6 +202,19 @@ The editor runs top to bottom as a single form (`Form` with `.formStyle(.grouped
 
 Edits apply live. They save with a 300 ms debounce and support undo through `UndoManager`. A **new rule starts with `dryRun = true`**. The editor shows a banner, "This rule is in test mode — it won't run its action", with a button labelled **Go Live**.
 
+**As built (G1).**
+- **Window.** A three-column `NavigationSplitView`. The sidebar has **Rules** (all rules) and one entry per profile, which filters the list and is a drop target for moving rules; Zones, Settings, Permissions and About are not there yet (G2/G3). The toolbar has the Enabled and Dry Run switches, New Rule and the search field. Refused edits and an unusable config file show in a glass banner at the bottom of the window.
+- **Rules list (§3.1).** As described, with these differences: the "invalid" badge is the row's leading icon (an invalid rule has no switch), and the context menu has no Export… (import and export are not built). Invalid rules stay listed and can be deleted or reordered; selecting one shows its error and an Open config.json button. Reordering is within a profile (it changes the order in the file, which breaks priority ties); dragging a row onto another profile's section or sidebar entry moves it there. With several rules selected the inspector offers Enable, Disable, Duplicate and Delete.
+- **Rule editor (§3.2).** Items 1 and 3–10 are built; the **trackpad canvas (item 2) is G2**, and so is drawing zones. In its place the zone row has an **Edit numerically** popover (x, y, width, height in percent) that changes a zone's rectangle or adds a custom zone. Notes on the items:
+  - The gesture menu has the families Taps, Swipes and Continuous (there are no two-handed gestures). The direction is an 8-way compass (the diagonals make a swipe 8-way). Long-press has "Repeat while held" and its interval.
+  - Every action type has its fields. The shortcut recorder is built in (an `NSEvent` monitor; Escape cancels) with a `keys` text field as the keyboard-only path; KeyboardShortcuts is not used for it. The app picker lists running apps and the apps in /Applications, /System/Applications and ~/Applications, plus an Open panel. The Shortcuts picker runs `shortcuts list`. AppleScript and shell use a monospaced editor with **Run Now** and its output (no line numbers yet). Sequences have a step list with move up/down, remove and add; stepped actions nest two editors.
+  - The loader's warnings for the rule (unknown keys, an app that is not installed, …) are listed under **Notes**.
+  - **Conflicts** come from `ConflictAnalyzer` against the built-in gestures that are on, shown from both rules of a pair; the fixes are "Disable \"other rule\"" and "Open Trackpad Settings". "Restrict to zone…" is not built.
+  - **Test This Rule (⌘T)** does not wait for a real gesture: it plays the rule's own gesture (from its fingers, zone and parameters) through the real engine in process, in dry run, with every other rule of the file, the way `mtctl simulate` does, and shows "Would fire", "\"X\" would fire instead" or the failure reason. A disabled rule is tested as if it were on. **Run Action Now** runs the action once.
+  - **Saving.** Each control saves when it changes (text fields when submitted or when they lose focus; script editors also 1.5 s after typing stops), through the in-place editing of [06 §1.2](06-data-model.md#12-editing-in-the-app-phase-2-g1). An edit that would make the rule invalid is refused and not written; the form keeps the value with a **Revert** button and the banner says why. Undo and redo use the window's `UndoManager`.
+  - The name is generated ("2-finger slide on Right Edge → Volume") and follows the trigger and action until the user types a name.
+- **New Rule (§3.3).** The 3-step sheet is not built. ⌘N (or the toolbar button) adds a rule at once — 3-finger double-tap on the Whole Pad, action "Do Nothing", **in dry run**, in the sidebar's profile — and selects it in the editor, which shows the test-mode banner with **Go Live**.
+
 ### 3.3 New Rule sheet (quick path)
 ⌘N opens a 3-step sheet with a large canvas:
 1. **Choose the gesture.** The user picks the finger count, the zone and the gesture. The canvas previews it.
@@ -303,6 +318,8 @@ Statuses refresh automatically when the app becomes active, and every 2 s while 
   Quit Magic Touch                  ⌘Q
 ```
 
+**As built (G1).** The status menu is still the v1.0 menu of §0.2 plus **Edit Rules… (⌘,)**; the items above are G3.
+
 ### 9.2 Main menu (when the window is open; `.commands`)
 
 | Menu | Items |
@@ -316,6 +333,8 @@ Statuses refresh automatically when the app becomes active, and every 2 s while 
 | **Help** | Magic Touch Help (opens the docs site) · Gesture Cheat Sheet (a sheet with all current rules as glyphs, which can be printed) · Release Notes · Report an Issue… (opens a GitHub issue with diagnostics attached instructions) · Open Logs |
 
 Each command is implemented with a `FocusedValue` or the `AppCoordinator`, so menu items enable and disable correctly.
+
+**As built (G1).** The main menu has **Magic Touch ▸ Edit Rules… (⌘,)** in place of Settings…, **File ▸ New Rule (⌘N)**, the standard Edit menu (Undo and Redo go through the editor's `UndoManager`; ⌫ deletes the selected rules in the list) and a **Rules** menu: Duplicate (⌘D), Enable, Disable (⌥⌘E), Go Live, Delete, Add Starter Pack and Open config.json. Test This Rule (⌘T) is a button in the editor. The commands read the editor state from the `AppCoordinator`. Zones, Profiles, import and export, the View and Help items are G2/G3.
 
 ## 10. Accessibility and localization
 

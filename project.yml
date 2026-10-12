@@ -62,7 +62,7 @@ targets:
       - package: MagicTouchKit
         products: [MagicTouchKit]
       - package: Sparkle # updates (docs/10 §6)
-      - package: KeyboardShortcuts # used by the shortcut recorder from M4 (docs/07 §3.2)
+      - package: KeyboardShortcuts # reserved for the global pause shortcut (G3); the G1 recorder is NSEvent-based
   MagicTouchUITests:
     type: bundle.ui-testing
     platform: macOS
