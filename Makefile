@@ -49,6 +49,9 @@ else
 SIGN_FLAGS := DEVELOPMENT_TEAM=$(MT_TEAM_ID) MT_SIGN_IDENTITY="Apple Development"
 endif
 
+# `make install` builds Release unless INSTALL_CONFIG=Debug (Debug keeps the --via-app debug routes).
+INSTALL_CONFIG ?= Release
+
 # Extra xcodebuild arguments, e.g. `XCODEBUILD_FLAGS=-resultBundlePath build/Build.xcresult`.
 XCODEBUILD_FLAGS ?=
 
@@ -57,7 +60,7 @@ XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration $(
 	$(SIGN_FLAGS) $(XCODEBUILD_FLAGS)
 
 .PHONY: bootstrap generate project resolve build unlock-dev-cert test test-package test-ui lint format run dump dmg \
-	clean dev-cert grant e2e mtctl
+	clean dev-cert grant e2e mtctl release install bench docs
 
 bootstrap: ## Install the developer tools from the Brewfile
 	brew bundle --file=Brewfile
@@ -123,9 +126,21 @@ run: build ## Build and open the app
 dump: ## Stream raw touch frames from the trackpad
 	swift run --package-path $(PACKAGE) mtctl dump
 
-dmg: ## Release build and DMG (arrives in M8)
-	@echo "make dmg: the release pipeline arrives in M8 (docs/10 §6)." >&2
-	@exit 1
+release: ## Release build: archive, export, verify (scripts/release.sh; RELEASE_SIGN=developer-id|dev|adhoc)
+	scripts/release.sh $(if $(RELEASE_SIGN),--sign $(RELEASE_SIGN))
+
+dmg: release ## Release build, then the DMG (unsigned and not for distribution without Developer ID)
+	scripts/make-dmg.sh
+
+install: ## Build Release, install to /Applications and mtctl to ~/.local/bin, relaunch, run doctor
+	CONFIG=$(INSTALL_CONFIG) scripts/install.sh
+
+bench: ## Time the hot paths against the performance budgets (release mtctl, docs/11 §6)
+	swift build --package-path $(PACKAGE) -c release --product mtctl
+	$(PACKAGE)/.build/release/mtctl bench
+
+docs: ## Build the user docs site into build/site (scripts/build-docs.py)
+	python3 scripts/build-docs.py --out build/site
 
 clean: ## Remove build output and the generated project
 	rm -rf build $(PROJECT) $(PACKAGE)/.build
