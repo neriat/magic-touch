@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **M2 — Gesture engine: core.** `ConfigModel` defines every config type (zones and presets,
+  profiles, rules, triggers, all gestures and actions, settings, thresholds with per-rule
+  overrides) with discriminated-union JSON that keeps unknown types intact. `GestureEngine` is
+  an actor on its own queue with sessions, finger-count settling, palm rejection, the
+  candidate filter (profiles, fingers, start/stay/centroid zones), the tap, double-tap,
+  long-press (with repeat), swipe (4- and 8-way) and edge-swipe recognizers, the
+  require-to-fail arbiter with tap/double-tap deferral, an atomic `ClaimState` and dry run.
+  `EngineTestSupport` adds the `TouchScript` DSL and `EngineHarness`. The app runs the engine
+  on live frames with a hard-coded test rule set and logs every result.
+- Demo: `make run`, then
+  `log stream --level info --predicate 'subsystem == "com.magictouch.app" AND category == "engine"'`
+  and tap the trackpad with three fingers.
 - **M1 — Touch input & raw visualizer.** `MTSBridge` loads the private MultitouchSupport
   framework with `dlopen`/`dlsym`, checks the `MTTouch` layout (static asserts plus a runtime
   sanity check) and turns raw contacts into `TouchFrame`s with phases. `TouchCore` adds the
