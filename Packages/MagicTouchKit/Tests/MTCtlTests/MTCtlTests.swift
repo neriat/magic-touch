@@ -227,3 +227,19 @@ func badPhrasesFail(_ phrase: String) {
     #expect(code == .success)
     #expect(FileManager.default.fileExists(atPath: zip.path))
 }
+
+@Test func doctorExplainsTheLostSystemGesturesBug() {
+    let note = DoctorChecks.systemGesturesNote
+    #expect(note.status == .info)
+    #expect(note.detail.contains("1.0.1"))
+    #expect(note.detail.contains("restart"))
+}
+
+@Test func dumpOffersTheLegacyStopSwitchOnlyInDebugBuilds() {
+    #if DEBUG
+        #expect(DumpCommand.dumpFlags.contains("legacy-stop"))
+    #else
+        #expect(!DumpCommand.dumpFlags.contains("legacy-stop"))
+    #endif
+    #expect(MTCtl.version == "1.0.1")
+}

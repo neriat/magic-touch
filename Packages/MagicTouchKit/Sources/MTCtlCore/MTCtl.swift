@@ -5,7 +5,7 @@ import Foundation
 /// two places in the project where `print` is allowed.
 public enum MTCtl {
     /// The tool's version.
-    public static let version = "1.0.0"
+    public static let version = "1.0.1"
 
     /// The usage text.
     public static let usage = """
@@ -27,6 +27,7 @@ public enum MTCtl {
                                                    print the events Magic Touch posts; --swallow drops them
           dump [--device N] [--json] [--record out.mtrec] [--duration 10] [--list]
                                                    stream raw touch frames
+              --legacy-stop   (Debug builds only) DANGEROUS: repro of the pre-1.0.1 MTDeviceStop bug
           probe window|frontmost|running|quit|scroll …
                                                    effect probes for scripts/e2e.sh
           bench [--rules 50] [--frames 20000] [--json]

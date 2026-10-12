@@ -35,6 +35,20 @@ public struct MTDevice: Sendable, Hashable {
 /// runtime with `dlopen`/`dlsym`, enumerates devices, and routes each device's frames to a
 /// ``FrameSink``. C callbacks cannot capture context, so there is one shared instance and
 /// one global callback that looks the sink up by device pointer.
+///
+/// **The bridge never stops a device** (docs/03 §5.1). Trackpads are shared with the system's
+/// gesture pipeline, and `MTDeviceStop` (alone or in many start/stop cycles from many
+/// processes) left a built-in trackpad without system gestures until a restart. So:
+/// - listening is `MTRegisterContactFrameCallback`, and "stop listening" is
+///   `MTUnregisterContactFrameCallback` only;
+/// - `MTDeviceStart` is called at most once per device per process (and only when the
+///   device object does not already report running), and is never paired with a stop;
+/// - the device reference and the `CFArray` it came from stay alive for the life of the
+///   process, so every re-registration (sleep/wake, hot-plug, watchdog) reuses the object
+///   this process already started.
+///
+/// `MTDeviceStop` is not even resolved, except by the DEBUG-only `mtctl dump --legacy-stop`
+/// repro switch (`MTSBridge+LegacyStop.swift`).
 public final class MultitouchBridge: @unchecked Sendable {
     /// The shared bridge.
     public static let shared = MultitouchBridge()
@@ -64,12 +78,12 @@ public final class MultitouchBridge: @unchecked Sendable {
 
     static let frameworkPath = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
 
+    /// The resolved C functions. There is deliberately no `stop`.
     struct Symbols: @unchecked Sendable {  // C function pointers, immutable after load
         let createList: MTDeviceCreateList_t
         let register: MTRegisterContactFrameCallback_t
         let unregister: MTUnregisterContactFrameCallback_t
         let start: MTDeviceStart_t
-        let stop: MTDeviceStop_t
         let isBuiltIn: MTDeviceIsBuiltIn_t
         let surfaceDimensions: MTDeviceGetSensorSurfaceDimensions_t
         let familyID: MTDeviceGetFamilyID_t
@@ -77,27 +91,60 @@ public final class MultitouchBridge: @unchecked Sendable {
         let isRunning: MTDeviceIsRunning_t
     }
 
-    struct Running: @unchecked Sendable {  // CFArray is immutable here
+    /// A device this process holds: the reference every register call uses, the list that keeps
+    /// it alive, and whether this process already dealt with `MTDeviceStart` for it.
+    struct Held: @unchecked Sendable {  // CFArray is immutable here
         let device: MTDevice
-        let list: CFArray  // keeps `device.ref` alive
+        let list: CFArray  // keeps `device.ref` alive; never released while the device is held
+        var startHandled = false
+    }
+
+    /// A device whose frames go to a sink (its callback is registered).
+    struct Attached: @unchecked Sendable {
+        let device: MTDevice
         let sink: any FrameSink
         var converter = MTTouchConverter()
         var sanity = LayoutSanityChecker()
     }
 
+    /// What one enumeration found, and the held devices it dropped.
+    private struct Enumeration {
+        var found: [MTDevice] = []
+        var gone: [MTDevice] = []
+        var symbols: Symbols?
+    }
+
+    /// What ``attach(_:sink:alwaysStart:)`` must do outside the lock.
+    private struct AttachPlan {
+        let symbols: Symbols
+        let target: MTDevice
+        let register: Bool
+        let needsStart: Bool
+    }
+
     struct State {
         var symbols: Symbols?
         var list: CFArray?
-        var devices: [UInt64: MTDevice] = [:]
-        var running: [UInt: Running] = [:]  // keyed by MTDeviceRef bit pattern
+        /// Held devices by device ID. Built-in devices are held for the life of the process; an
+        /// external one is released only when it disappears from an enumeration (unplugged).
+        var held: [UInt64: Held] = [:]
+        /// Registered callbacks, keyed by `MTDeviceRef` bit pattern (the callback lookup).
+        var attached: [UInt: Attached] = [:]
+        /// How often this process called `MTDeviceStart`, per device ID (diagnostics and tests).
+        var startCalls: [UInt64: Int] = [:]
         var failureHandler: (@Sendable (String) -> Void)?
         var isDisabled = false
     }
 
     let state = Mutex(State())
-    private let logger = Logger(subsystem: "com.magictouch.app", category: "bridge")
+    let logger = Logger(subsystem: "com.magictouch.app", category: "bridge")
 
     init() {}
+
+    /// A bridge with injected symbols, for tests that must not touch real hardware.
+    init(symbols: Symbols) {
+        state.withLock { $0.symbols = symbols }
+    }
 
     /// The running macOS version as "major.minor".
     static var osVersion: String {
@@ -131,7 +178,6 @@ public final class MultitouchBridge: @unchecked Sendable {
             register: resolve("MTRegisterContactFrameCallback", as: MTRegisterContactFrameCallback_t.self),
             unregister: resolve("MTUnregisterContactFrameCallback", as: MTUnregisterContactFrameCallback_t.self),
             start: resolve("MTDeviceStart", as: MTDeviceStart_t.self),
-            stop: resolve("MTDeviceStop", as: MTDeviceStop_t.self),
             isBuiltIn: resolve("MTDeviceIsBuiltIn", as: MTDeviceIsBuiltIn_t.self),
             surfaceDimensions: resolve(
                 "MTDeviceGetSensorSurfaceDimensions", as: MTDeviceGetSensorSurfaceDimensions_t.self),
@@ -148,162 +194,156 @@ public final class MultitouchBridge: @unchecked Sendable {
 
     /// Re-enumerates the connected devices with `MTDeviceCreateList`.
     ///
-    /// The returned list is retained by the bridge, so the device references stay valid.
-    /// Running devices keep the reference (and list) they were started with.
+    /// A device this process already holds keeps the reference it was first seen with (so it
+    /// is never started twice); only new devices take their reference from the new list. An
+    /// external device missing from the list is released (its callback unregistered — never
+    /// stopped). Built-in devices are never released.
     public func devices() -> [MTDevice] {
-        state.withLock { state in
+        let result: Enumeration = state.withLock { state in
             guard let symbols = state.symbols, let list = symbols.createList()?.takeRetainedValue() else {
-                return []
+                return Enumeration()
             }
             var found: [MTDevice] = []
             for index in 0..<CFArrayGetCount(list) {
                 guard let raw = CFArrayGetValueAtIndex(list, index) else { continue }
-                let ref = UnsafeMutableRawPointer(mutating: raw)
-                var deviceID: UInt64 = 0
-                var familyID: Int32 = 0
-                var width: Int32 = 0
-                var height: Int32 = 0
-                _ = symbols.deviceID(ref, &deviceID)
-                _ = symbols.familyID(ref, &familyID)
-                let dimensionStatus = symbols.surfaceDimensions(ref, &width, &height)
-                let size: SIMD2<Float>? =
-                    dimensionStatus == 0 && width > 0 && height > 0
-                    ? SIMD2(Float(width) / 100, Float(height) / 100) : nil
-                found.append(
-                    MTDevice(
-                        refBits: UInt(bitPattern: ref),
-                        id: deviceID,
-                        isBuiltIn: symbols.isBuiltIn(ref),
-                        familyID: familyID,
-                        surfaceSizeMM: size
-                    )
-                )
+                let fresh = Self.describe(UnsafeMutableRawPointer(mutating: raw), symbols: symbols)
+                guard !found.contains(where: { $0.id == fresh.id }) else { continue }
+                if let held = state.held[fresh.id] {
+                    found.append(held.device)
+                } else {
+                    state.held[fresh.id] = Held(device: fresh, list: list)
+                    found.append(fresh)
+                }
             }
             state.list = list
-            state.devices = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return found
+            let foundIDs = Set(found.map(\.id))
+            var gone: [MTDevice] = []
+            for (id, held) in state.held where !foundIDs.contains(id) && !held.device.isBuiltIn {
+                state.held[id] = nil
+                if state.attached.removeValue(forKey: held.device.refBits) != nil { gone.append(held.device) }
+            }
+            return Enumeration(found: found, gone: gone, symbols: symbols)
         }
+        if let symbols = result.symbols {
+            for device in result.gone {
+                guard let ref = device.ref else { continue }
+                symbols.unregister(ref, mtFrameCallback)
+                logger.info("Device \(device.id, privacy: .public) disappeared; callback unregistered")
+            }
+        }
+        return result.found
     }
 
-    /// Starts `device` and routes its frames to `sink`.
+    private static func describe(_ ref: MTDeviceRef, symbols: Symbols) -> MTDevice {
+        var deviceID: UInt64 = 0
+        var familyID: Int32 = 0
+        var width: Int32 = 0
+        var height: Int32 = 0
+        _ = symbols.deviceID(ref, &deviceID)
+        _ = symbols.familyID(ref, &familyID)
+        let dimensionStatus = symbols.surfaceDimensions(ref, &width, &height)
+        let size: SIMD2<Float>? =
+            dimensionStatus == 0 && width > 0 && height > 0
+            ? SIMD2(Float(width) / 100, Float(height) / 100) : nil
+        return MTDevice(
+            refBits: UInt(bitPattern: ref),
+            id: deviceID,
+            isBuiltIn: symbols.isBuiltIn(ref),
+            familyID: familyID,
+            surfaceSizeMM: size
+        )
+    }
+
+    /// Routes `device`'s frames to `sink` by registering the frame callback.
+    ///
+    /// The first attach of a device in this process also calls `MTDeviceStart(ref, 0)` unless
+    /// the device object already reports running; later attaches only re-register. Nothing
+    /// here ever stops the device.
     ///
     /// - Returns: `false` if the bridge is not loaded or is disabled.
     @discardableResult
-    public func start(_ device: MTDevice, sink: any FrameSink) -> Bool {
-        let started: (Symbols, MTDeviceRef)? = state.withLock { state in
-            guard let symbols = state.symbols, !state.isDisabled, let ref = device.ref else { return nil }
-            guard state.running[device.refBits] == nil else { return nil }
-            let list = state.list ?? ([] as CFArray)
-            state.running[device.refBits] = Running(device: device, list: list, sink: sink)
-            return (symbols, ref)
+    public func attach(_ device: MTDevice, sink: any FrameSink) -> Bool {
+        attach(device, sink: sink, alwaysStart: false)
+    }
+
+    func attach(_ device: MTDevice, sink: any FrameSink, alwaysStart: Bool) -> Bool {
+        let plan: AttachPlan? = state.withLock { state in
+            guard let symbols = state.symbols, !state.isDisabled else { return nil }
+            // Always use the reference this process holds for the device, so a re-enumeration
+            // never leads to a second start on a new device object.
+            var held = state.held[device.id] ?? Held(device: device, list: state.list ?? ([] as CFArray))
+            let target = held.device
+            guard target.ref != nil else { return nil }
+            if let existing = state.attached[target.refBits] {
+                // Already registered: just route to the new sink.
+                if existing.sink !== sink { state.attached[target.refBits] = Attached(device: target, sink: sink) }
+                return AttachPlan(symbols: symbols, target: target, register: false, needsStart: false)
+            }
+            state.attached[target.refBits] = Attached(device: target, sink: sink)
+            let needsStart = alwaysStart || !held.startHandled
+            held.startHandled = true
+            state.held[device.id] = held
+            return AttachPlan(symbols: symbols, target: target, register: true, needsStart: needsStart)
         }
-        guard let (symbols, ref) = started else { return false }
+        guard let plan, let ref = plan.target.ref else { return false }
+        let (symbols, target) = (plan.symbols, plan.target)
+        guard plan.register else { return true }
         symbols.register(ref, mtFrameCallback)
-        let status = symbols.start(ref, 0)
-        if status != 0 {
-            logger.error("MTDeviceStart(\(device.id, privacy: .public)) returned \(status, privacy: .public)")
+        guard plan.needsStart else {
+            logger.info("Re-registered device \(target.id, privacy: .public) (no start)")
+            return true
         }
-        logger.info("Started device \(device.id, privacy: .public)")
+        if !alwaysStart, symbols.isRunning(ref) {
+            logger.info("Device \(target.id, privacy: .public) already running; not starting it")
+            return true
+        }
+        let status = symbols.start(ref, 0)
+        state.withLock { $0.startCalls[target.id, default: 0] += 1 }
+        if status != 0 {
+            logger.error("MTDeviceStart(\(target.id, privacy: .public)) returned \(status, privacy: .public)")
+        }
+        logger.info("Started device \(target.id, privacy: .public) (once for this process)")
         return true
     }
 
-    /// Stops `device` and forgets its sink.
-    public func stop(_ device: MTDevice) {
-        stop(where: { $0.device.id == device.id })
+    /// Stops routing `device`'s frames: unregisters its callback. The device keeps running.
+    public func detach(_ device: MTDevice) {
+        detach(where: { $0.device.id == device.id })
     }
 
-    /// Stops every running device.
-    public func stopAll() {
-        stop(where: { _ in true })
+    /// Unregisters every callback. No device is stopped.
+    public func detachAll() {
+        detach(where: { _ in true })
     }
 
-    /// Whether the device with `deviceID` is started by this bridge.
-    public func isRunning(deviceID: UInt64) -> Bool {
-        state.withLock { state in state.running.values.contains { $0.device.id == deviceID } }
+    /// Whether frames of the device with `deviceID` are routed to a sink.
+    public func isAttached(deviceID: UInt64) -> Bool {
+        state.withLock { state in state.attached.values.contains { $0.device.id == deviceID } }
     }
 
-    private func stop(where predicate: (Running) -> Bool) {
-        let stopping: (Symbols, [Running])? = state.withLock { state in
+    /// How often this process called `MTDeviceStart` for `deviceID` (0 or 1 outside the
+    /// legacy repro switch).
+    public func startCallCount(deviceID: UInt64) -> Int {
+        state.withLock { $0.startCalls[deviceID] ?? 0 }
+    }
+
+    /// Unregisters the matching callbacks and returns the devices that were attached.
+    @discardableResult
+    func detach(where predicate: (Attached) -> Bool) -> [MTDevice] {
+        let detaching: (Symbols, [Attached])? = state.withLock { state in
             guard let symbols = state.symbols else { return nil }
-            let matches = state.running.filter { predicate($0.value) }
-            for key in matches.keys { state.running[key] = nil }
+            let matches = state.attached.filter { predicate($0.value) }
+            for key in matches.keys { state.attached[key] = nil }
             return (symbols, Array(matches.values))
         }
-        guard let (symbols, devices) = stopping else { return }
-        for running in devices {
-            guard let ref = running.device.ref else { continue }
-            symbols.unregister(ref, mtFrameCallback)
-            _ = symbols.stop(ref)
-            logger.info("Stopped device \(running.device.id, privacy: .public)")
-            _ = running.list  // the list must outlive the stop call
+        guard let (symbols, devices) = detaching else { return [] }
+        for attached in devices {
+            guard let ref = attached.device.ref else { continue }
+            symbols.unregister(ref, mtFrameCallback)  // never MTDeviceStop (docs/03 §5.1)
+            logger.info("Unregistered device \(attached.device.id, privacy: .public) (device left running)")
         }
+        return devices.map(\.device)
     }
-
-    // MARK: - Callback path (MT thread)
-
-    private enum Outcome {
-        case deliver(any FrameSink, TouchFrame)
-        case failed((@Sendable (String) -> Void)?)
-        case ignore
-    }
-
-    /// Handles one contact frame. Called on the MultitouchSupport thread, so it does only
-    /// O(touches) work under the lock and calls the sink outside it.
-    func handleFrame(
-        device: MTDeviceRef?,
-        touches: UnsafeMutablePointer<MTTouch>?,
-        count: Int32,
-        timestamp: Double,
-        frameNumber: Int32
-    ) {
-        guard let device else { return }
-        let key = UInt(bitPattern: device)
-        let buffer = UnsafeBufferPointer(start: touches, count: touches == nil ? 0 : max(0, Int(count)))
-        let outcome: Outcome = state.withLock { state in
-            guard !state.isDisabled, state.running[key] != nil else { return .ignore }
-            if state.running[key]?.sanity.verdict == .checking {
-                state.running[key]?.sanity.inspect(buffer)
-                if state.running[key]?.sanity.verdict == .failed {
-                    state.isDisabled = true
-                    return .failed(state.failureHandler)
-                }
-            }
-            guard let deviceID = state.running[key]?.device.id,
-                let frame = state.running[key]?.converter.convert(
-                    buffer, deviceID: deviceID, timestamp: timestamp, frameNumber: frameNumber
-                ),
-                let sink = state.running[key]?.sink
-            else { return .ignore }
-            return .deliver(sink, frame)
-        }
-        switch outcome {
-        case .deliver(let sink, let frame):
-            sink.receive(frame)
-        case .failed(let handler):
-            // Stopping a device from inside its own callback can deadlock; hop off the MT thread.
-            DispatchQueue.global(qos: .utility).async { [self] in
-                logger.error("MTTouch layout sanity check failed; disabling touch input")
-                stopAll()
-                handler?(LoadError.layoutMismatch.description)
-            }
-        case .ignore:
-            break
-        }
-    }
-}
-
-/// The single C callback registered for every device (docs/03 §3). Must return 0.
-private func mtFrameCallback(
-    _ device: MTDeviceRef?,
-    _ touches: UnsafeMutablePointer<MTTouch>?,
-    _ count: Int32,
-    _ timestamp: Double,
-    _ frame: Int32
-) -> Int32 {
-    MultitouchBridge.shared.handleFrame(
-        device: device, touches: touches, count: count, timestamp: timestamp, frameNumber: frame
-    )
-    return 0
 }
 
 extension MultitouchBridge: MultitouchDeviceProvider {
@@ -312,20 +352,20 @@ extension MultitouchBridge: MultitouchDeviceProvider {
         devices().map(\.bridgeDevice)
     }
 
-    /// Starts the device with `deviceID` from the latest enumeration.
+    /// Attaches the device with `deviceID` from the latest enumeration.
     @discardableResult
-    public func start(deviceID: UInt64, sink: any FrameSink) -> Bool {
-        var device = state.withLock { $0.devices[deviceID] }
+    public func attach(deviceID: UInt64, sink: any FrameSink) -> Bool {
+        var device = state.withLock { $0.held[deviceID]?.device }
         if device == nil {
             device = devices().first { $0.id == deviceID }
         }
         guard let device else { return false }
-        return start(device, sink: sink)
+        return attach(device, sink: sink)
     }
 
-    /// Stops the device with `deviceID`.
-    public func stop(deviceID: UInt64) {
-        stop(where: { $0.device.id == deviceID })
+    /// Unregisters the callback of the device with `deviceID`.
+    public func detach(deviceID: UInt64) {
+        detach(where: { $0.device.id == deviceID })
     }
 
     /// Sets the handler called when the sanity check disables the bridge.
