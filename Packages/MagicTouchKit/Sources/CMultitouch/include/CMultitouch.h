@@ -75,7 +75,7 @@ typedef CFMutableArrayRef (*MTDeviceCreateList_t)(void);
 typedef void (*MTRegisterContactFrameCallback_t)(MTDeviceRef, MTFrameCallback);
 typedef void (*MTUnregisterContactFrameCallback_t)(MTDeviceRef, MTFrameCallback);
 typedef int (*MTDeviceStart_t)(MTDeviceRef, int32_t mode);  // mode 0
-typedef int (*MTDeviceStop_t)(MTDeviceRef);
+// MTDeviceStop is deliberately not declared: Magic Touch must never stop a device (docs/03 §5.1).
 typedef bool (*MTDeviceIsBuiltIn_t)(MTDeviceRef);
 typedef int (*MTDeviceGetSensorSurfaceDimensions_t)(MTDeviceRef, int32_t *w, int32_t *h);  // 1/100 mm
 typedef int (*MTDeviceGetFamilyID_t)(MTDeviceRef, int32_t *familyID);

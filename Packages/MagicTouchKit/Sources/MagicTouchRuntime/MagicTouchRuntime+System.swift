@@ -34,10 +34,10 @@ extension MagicTouchRuntime {
             deviceManager?.devicesDidChange()
         case .willSleep:
             deviceManager?.systemWillSleep()
-            suspend(.sleeping, detail: "devices stopped")
+            suspend(.sleeping, detail: "device callbacks unregistered")
         case .didWake:
             deviceManager?.systemDidWake()
-            resume(.sleeping, detail: "restarting devices in 1 s")
+            resume(.sleeping, detail: "re-registering devices in 1 s")
             wakeCheckTask?.cancel()
             wakeCheckTask = Task { [weak self] in
                 try? await Task.sleep(for: DeviceManager.wakeDelay + .milliseconds(500))
@@ -48,12 +48,15 @@ extension MagicTouchRuntime {
             suspend(.userSwitched, detail: "event tap stopped")
             suppressor?.stop()
         case .sessionDidBecomeActive:
-            resume(.userSwitched, detail: "")
+            // Re-register the device callbacks (never stop/start them; docs/03 §5.1).
+            deviceManager?.sessionDidResume()
+            resume(.userSwitched, detail: deviceManager == nil ? "" : "re-registering devices in 1 s")
             startSuppressorIfPossible()
         case .screenLocked:
             suspend(.screenLocked, detail: "")
         case .screenUnlocked:
-            resume(.screenLocked, detail: "")
+            deviceManager?.sessionDidResume()
+            resume(.screenLocked, detail: deviceManager == nil ? "" : "re-registering devices in 1 s")
         }
     }
 
@@ -96,7 +99,7 @@ extension MagicTouchRuntime {
     // MARK: Device watchdog (docs/03 §5)
 
     /// Called every second by the status loop: when the event tap saw trackpad activity since the
-    /// last check, lets the device manager restart devices that stay silent.
+    /// last check, lets the device manager re-register devices that stay silent (never stops them).
     func checkWatchdog() {
         guard let suppressor, let deviceManager, suspensions.isEmpty else { return }
         let activity = suppressor.lastTrackpadActivity
@@ -112,7 +115,7 @@ extension MagicTouchRuntime {
         self.activity.write(
             "STATE",
             "Watchdog: \(names.joined(separator: ", ")) sent no frames for 10 s while the trackpad was in use; "
-                + "restarted")
+                + "re-registered their callbacks")
         statusDirty = true
     }
 

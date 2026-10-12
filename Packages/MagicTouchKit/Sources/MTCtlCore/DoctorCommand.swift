@@ -47,6 +47,7 @@ enum DoctorCommand {
         checks += DoctorChecks.app(status)
         checks += DoctorChecks.permissions(status)
         checks += await DoctorChecks.touch(sample: !parsed.has("quick"))
+        checks.append(DoctorChecks.systemGesturesNote)
         checks += DoctorChecks.config(configURL(parsed.value("config")))
         checks += DoctorChecks.misc(status)
         let config = configURL(parsed.value("config"))
@@ -246,9 +247,11 @@ enum DoctorChecks {
         var counts: [UInt64: Int] = [:]
         if sample {
             let sink = CountingSink()
-            for device in devices { bridge.start(device, sink: sink) }
+            // Register only (a device is started at most once per process and never stopped;
+            // docs/03 §5.1).
+            for device in devices { bridge.attach(device, sink: sink) }
             try? await Task.sleep(for: .seconds(2))
-            bridge.stopAll()
+            bridge.detachAll()
             counts = sink.counts.withLock { $0 }
         }
         for device in devices {
@@ -266,6 +269,15 @@ enum DoctorChecks {
         }
         return checks
     }
+
+    /// Explains the pre-1.0.1 device bug (docs/03 §5.1), so a user whose trackpad lost its
+    /// system gestures knows the cause and the cure.
+    static let systemGesturesNote = DoctorCheck(
+        id: "touch.systemGestures", status: .info, title: "System trackpad gestures",
+        detail: "Magic Touch only registers a frame callback and never stops a trackpad. If system gestures "
+            + "(Mission Control, Spaces, pinch zoom…) stopped working on a trackpad while pointing and "
+            + "scrolling still work, an older build (before 1.0.1, including mtctl and test runs) could have "
+            + "caused it by stopping the device; restart the Mac (or sleep and wake it) to restore them.")
 
     static func config(_ url: URL) -> [DoctorCheck] {
         var checks: [DoctorCheck] = []

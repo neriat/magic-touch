@@ -191,7 +191,7 @@ mtctl dump [--list] [--device N] [--json] [--record out.mtrec] [--duration 10]
 
 Streams raw touch frames from the trackpad. `--list` lists the devices, `--device` picks one,
 and `--record` writes a `.mtrec` recording (gzip JSON Lines) to attach to bug reports or replay
-later.
+later. It only listens: it never stops the trackpad, so the system's own gestures keep working.
 
 ## probe
 

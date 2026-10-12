@@ -10,7 +10,7 @@ enum DumpCommand {
     @MainActor
     static func run(_ arguments: [String]) async throws(CommandFailure) -> ExitCode {
         let parsed = try ParsedArguments.parse(
-            arguments, flags: ["json", "list"], options: ["device", "record", "duration"], maxPositionals: 0)
+            arguments, flags: dumpFlags, options: ["device", "record", "duration"], maxPositionals: 0)
         var wantedDevice: UInt64?
         if let text = parsed.value("device") {
             guard let number = UInt64(text) else { throw CommandFailure("--device needs a number") }
@@ -54,17 +54,78 @@ enum DumpCommand {
             Console.error("# No multitouch device found.")
             return .touchUnavailable
         }
+        let legacyStop = parsed.has(legacyStopFlag)
+        if legacyStop {
+            guard await confirmLegacyStop() else { return .commandError }
+        }
         let sink = try makeSink(json: parsed.has("json"), recordPath: parsed.value("record"), device: first)
-        for device in selected { bridge.start(device, sink: sink) }
+        // Registers the frame callback; the device is started at most once per process and never
+        // stopped (docs/03 §5.1).
+        for device in selected {
+            if legacyStop { legacyAttach(bridge, device, sink: sink) } else { bridge.attach(device, sink: sink) }
+        }
         let stopHint = duration.map { "stopping after \($0) s" } ?? "Ctrl-C to stop"
         Console.error("# Streaming frames. Touch the trackpad; \(stopHint).")
         await waitForInterrupt(seconds: duration)
-        bridge.stopAll()
+        if legacyStop { legacyDetachAndStop(bridge) } else { bridge.detachAll() }
         sink.finish()
         Console.error("# \(sink.frames.load(ordering: .relaxed)) frame(s)")
         return .success
     }
     // swiftlint:enable cyclomatic_complexity function_body_length
+
+    /// The DANGEROUS repro switch that restores the pre-1.0.1 start/stop behaviour.
+    static let legacyStopFlag = "legacy-stop"
+
+    /// The flags `dump` accepts. `--legacy-stop` exists only in DEBUG builds.
+    static var dumpFlags: Set<String> {
+        #if DEBUG
+            ["json", "list", legacyStopFlag]
+        #else
+            ["json", "list"]
+        #endif
+    }
+
+    /// Prints the warning for `--legacy-stop` and gives five seconds to cancel with Ctrl-C.
+    @MainActor
+    private static func confirmLegacyStop() async -> Bool {
+        let banner = """
+            # ⚠️  DANGEROUS: --legacy-stop reproduces the behaviour of Magic Touch builds before 1.0.1:
+            #     MTDeviceStart on every run and MTDeviceStop at the end. This is the suspected cause of a
+            #     trackpad losing ALL system gestures (Mission Control, Spaces, pinch zoom…) until a
+            #     restart or sleep/wake. Only use it on a device you are willing to reset that way.
+            # Starting in 5 s — press Ctrl-C now to cancel.
+            """
+        Console.error(banner)
+        let cancelled = Atomic<Bool>(false)
+        signal(SIGINT, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+        source.setEventHandler { cancelled.store(true, ordering: .relaxed) }
+        source.resume()
+        for _ in 0..<50 where !cancelled.load(ordering: .relaxed) {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        source.cancel()
+        signal(SIGINT, SIG_DFL)
+        if cancelled.load(ordering: .relaxed) {
+            Console.error("# Cancelled; no device was touched.")
+            return false
+        }
+        return true
+    }
+
+    private static func legacyAttach(_ bridge: MultitouchBridge, _ device: MTDevice, sink: DumpSink) {
+        #if DEBUG
+            bridge.legacyAttachDANGEROUS(device, sink: sink)
+        #endif
+    }
+
+    private static func legacyDetachAndStop(_ bridge: MultitouchBridge) {
+        #if DEBUG
+            Console.error("# LEGACY: calling MTDeviceStop on every attached device")
+            bridge.legacyDetachAllAndStopDANGEROUS()
+        #endif
+    }
 
     private static func makeSink(json: Bool, recordPath: String?, device: MTDevice) throws(CommandFailure) -> DumpSink {
         guard let path = recordPath else { return DumpSink(json: json, writer: nil) }
