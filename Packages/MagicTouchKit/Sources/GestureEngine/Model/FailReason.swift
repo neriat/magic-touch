@@ -11,8 +11,10 @@ public enum FailReason: Sendable, Hashable {
     public enum Unit: Sendable, Hashable {
         /// Seconds.
         case seconds
-        /// Normalized short-axis distance.
+        /// Normalized short-axis distance (or a spread ratio change).
         case distance
+        /// Degrees of rotation.
+        case degrees
     }
 
     /// The gesture took longer than allowed.
@@ -31,6 +33,9 @@ public enum FailReason: Sendable, Hashable {
     case lostToHigherPriority(UUID)
     /// The fingers lifted before the gesture could finish.
     case interruptedByLift
+    /// The motion went the other way or along the other axis (slide, pinch, rotate, tip-tap),
+    /// such as `actual: "pinch in", expected: "pinch out"`.
+    case wrongMotion(actual: String, expected: String)
 
     /// A plain-English description, such as "moved 6% > 3%".
     public var summary: String {
@@ -41,6 +46,8 @@ public enum FailReason: Sendable, Hashable {
             "held \(Self.milliseconds(actual)) < \(Self.milliseconds(needed))"
         case .tooShort(let actual, let needed, .distance):
             "moved \(Self.percent(actual)) < \(Self.percent(needed))"
+        case .tooShort(let actual, let needed, .degrees):
+            "turned \(Int(actual.rounded()))° < \(Int(needed.rounded()))°"
         case .movedTooMuch(let actual, let limit):
             "moved \(Self.percent(actual)) > \(Self.percent(limit))"
         case .wrongDirection(let actual, let expected):
@@ -53,6 +60,8 @@ public enum FailReason: Sendable, Hashable {
             "lost to a higher-priority rule"
         case .interruptedByLift:
             "fingers lifted too early"
+        case .wrongMotion(let actual, let expected):
+            "wrong motion (\(actual) vs \(expected))"
         }
     }
 
@@ -67,6 +76,7 @@ public enum FailReason: Sendable, Hashable {
         case .leftZone: "leftZone"
         case .lostToHigherPriority: "lostToHigherPriority"
         case .interruptedByLift: "interruptedByLift"
+        case .wrongMotion: "wrongMotion"
         }
     }
 

@@ -64,6 +64,12 @@ public final class ClaimStateCell: Sendable {
         ClaimState(packed: storage.load(ordering: .acquiring))
     }
 
+    /// The current state, packed (see ``ClaimState/packed``). One atomic load, no allocation:
+    /// the event tap callback uses it.
+    public func loadPacked() -> UInt64 {
+        storage.load(ordering: .acquiring)
+    }
+
     /// Replaces the state.
     public func store(_ state: ClaimState) {
         storage.store(state.packed, ordering: .releasing)

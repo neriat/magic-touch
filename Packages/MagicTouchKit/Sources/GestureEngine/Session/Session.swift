@@ -41,8 +41,12 @@ public struct SessionFeatures: Sendable, Hashable {
     public var spread: Float = 0
     /// The spread when the count last changed.
     public var startSpread: Float = 0
-    /// Accumulated rotation in degrees. TODO(M5): computed with the rotate recognizer.
+    /// Accumulated rotation in degrees, counter-clockwise positive: the mean angle change of the
+    /// contacts around the centroid, unwrapped, accumulated across finger-count changes.
     public var rotation: Float = 0
+    /// Accumulated spread ratio (`spread / startSpread`), carried across finger-count changes
+    /// (1 while fewer than two fingers are down). Used for pinch.
+    public var scale: Float = 1
     /// The largest displacement of any contact from where it landed, in short-axis units.
     public var maxDisplacement: Float = 0
     /// Zones that contain the start position of every contact present at the last settle.
@@ -93,6 +97,12 @@ public struct Session: Sendable {
     /// Translation bookkeeping: the accumulated translation and the centroid it is relative to.
     var translationBase: SIMD2<Float> = .zero
     var centroidBase: SIMD2<Float> = .zero
+    /// Pinch bookkeeping: the accumulated scale when the contacts last changed.
+    var scaleBase: Float = 1
+    /// The accumulated rotation when the contacts last changed.
+    var rotationBase: Float = 0
+    /// Rotation bookkeeping: each contact's angle around the centroid in the previous frame.
+    var lastAngles: [Int32: Float] = [:]
 
     init(id: UUID, serial: UInt32, deviceID: UInt64, startTime: Double, scale: SIMD2<Float>) {
         self.id = id

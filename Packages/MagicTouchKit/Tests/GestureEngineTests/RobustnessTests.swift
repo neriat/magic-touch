@@ -120,16 +120,16 @@ struct RobustnessTests {
             Rule(
                 name: "no zone", profileID: Harness.defaultProfile.id,
                 trigger: Trigger(fingers: 2, zoneID: UUID(), gesture: .tap)),
-            Harness.rule("slide", fingers: 2, gesture: .slide(axis: .vertical, invert: false)),
+            Harness.rule("tip-tap", fingers: 1, gesture: .tipTap(side: .left)),
             tap2,
         ]
         let ruleSet = CompiledRuleSet(config: MagicTouchConfig(profiles: [Harness.defaultProfile], rules: rules))
         #expect(ruleSet.rules.map(\.name) == ["2 tap"])
-        #expect(ruleSet.invalid.map(\.name) == ["zero", "no zone", "slide"])
+        #expect(ruleSet.invalid.map(\.name) == ["zero", "no zone", "tip-tap"])
         let result = await run(TouchScript().tap(fingers: 2, at: (0.5, 0.5)), rules: rules)
         #expect(result.summaries == ["2 tap"])
         let reasons = result.lastExclusions()
-        #expect(reasons["slide"] == .invalid("slide is not supported yet"))
+        #expect(reasons["tip-tap"] == .invalid("a tip-tap needs at least 2 fingers (the resting ones plus the tap)"))
         #expect(reasons["no zone"] == .invalid("zone not found"))
     }
 
