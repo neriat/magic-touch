@@ -44,7 +44,7 @@ struct EditorCommands: Commands {
     private var fileCommands: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Rule") {
-                editor.sidebar = editor.sidebar == .zones || editor.sidebar == .profiles ? .allRules : editor.sidebar
+                if editor.selectedProfileForNewRule == nil { editor.sidebar = .allRules }
                 editor.model.newRule(profileID: editor.selectedProfileForNewRule)
                 open()
             }
