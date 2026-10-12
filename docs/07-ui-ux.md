@@ -1,6 +1,6 @@
 # 07 — UI / UX
 
-> **Scope note.** **§0** is the v1.0 interface. Everything from §1 onward describes the **Phase 2 GUI** ([12](12-roadmap.md#phase-2--gui-optional-after-10)). **G1 is implemented:** the app shape (§1), the main window with the rules list and the rule editor (§3, §3.1, §3.2) and the G1 subset of the menus (§9). Each of those sections ends with an **As built (G1)** note that says what differs from the text above it. **G2 is implemented too:** the trackpad canvas (§2), its use in the rule editor (§3.2 item 2) and the Zones screen (§4), with **As built (G2)** notes. Onboarding, Settings, Profiles and the rest of §9 are G3. The Playground, Live View and Gesture Trainer were dropped from the product and are not coming back. Do not build the remaining sections unless a milestone asks for them.
+> **Scope note.** **§0** is the v1.0 interface. Everything from §1 onward describes the **Phase 2 GUI** ([12](12-roadmap.md#phase-2--gui-optional-after-10)). **G1 is implemented:** the app shape (§1), the main window with the rules list and the rule editor (§3, §3.1, §3.2) and the G1 subset of the menus (§9). Each of those sections ends with an **As built (G1)** note that says what differs from the text above it. **G2 is implemented too:** the trackpad canvas (§2), its use in the rule editor (§3.2 item 2) and the Zones screen (§4), with **As built (G2)** notes. **G5 completes Phase 2:** the Profiles screen (§5), Settings (§6), Permissions and onboarding (§7), the full menus (§9) and the Gesture Cheat Sheet, each with an **As built (G5)** note. The Playground, Live View and Gesture Trainer were dropped from the product and are not coming back; the New Rule sheet (§3.3) was not built.
 
 ## 0. v1.0 user interface: menu bar and HUD
 
@@ -54,6 +54,8 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
 ### 0.4 Notifications
 On first launch, the app posts one user notification: "Magic Touch is running. Edit your gestures in config.json." Clicking it opens the config. Later problems do not use notifications; they go to Issues in the menu.
 
+**As built (G5).** The onboarding window (§7) replaces this notification and the first-launch Accessibility prompt: when the wizard opens at launch, neither is shown (the wizard's Accessibility page asks instead).
+
 ---
 
 ## 1. App shape (Phase 2)
@@ -81,6 +83,8 @@ On first launch, the app posts one user notification: "Magic Touch is running. E
 - The HUD is an AppKit `NSPanel` managed by `HUDController`, not a SwiftUI scene. See §8.
 
 **As built (G1).** The scenes are the `MenuBarExtra` and one `Window("Magic Touch", id: "main")` with `.defaultLaunchBehavior(.suppressed)` and `.restorationBehavior(.disabled)`, so it never opens at launch; the menu's **Edit Rules… (⌘,)** opens it. The window switches the activation policy to `.regular` when it appears and back to `.accessory` when it closes, unless `settings.showDockIcon` is on. There is no onboarding window yet (G3).
+
+**As built (G5).** Two more `Window` scenes: `"onboarding"` (Welcome to Magic Touch, `.windowResizability(.contentSize)`, presented at launch only on first launch) and `"cheatsheet"` (Gesture Cheat Sheet). Every window switches the activation policy through one `WindowPolicy` that counts open windows, so closing one window while another is open keeps the Dock icon, and `settings.showDockIcon` keeps it permanently. `MenuBarExtra(isInserted:)` follows `settings.showMenuBarIcon`; with the icon hidden the main window opens at launch, and opening the app again (Finder, Spotlight) shows it.
 
 ## 2. Visual language
 
@@ -265,6 +269,13 @@ Edits apply live. They save with a 300 ms debounce and support undo through `Und
   - an app list editor: add from running apps or /Applications through a searchable sheet, and remove
 - The **"Active now"** indicator shows which profiles apply to the current frontmost app. It updates live.
 
+**As built (G5).** **Profiles** is a Library item in the sidebar (⌘3); the per-profile sidebar entries that filter the rules list stay, under "Rules by Profile".
+- **List** (content column): each profile with a small switch, its name, the scope summary ("Global", "Global, except Terminal", "Only in Safari and Mail", "No gestures in Zoom") with 🌐 or up to three app icons, its rule count, and an **Active** or **Blocking** tag. A bar on top reads "Active now in Safari: Safari, Default". **New Profile** (also File ▸ New Profile, ⌥⌘N) adds "Profile N", global. The context menu has Show Rules and Delete….
+- **Editor** (detail column): Name (renaming rewrites the rules that name the profile), Enabled, "Active now", the scope picker (Global with an exception list, Only in these apps, Disable all gestures in these apps; switching keeps the app list), the app list with icons, names, bundle IDs and remove buttons, **Add App…** (the searchable picker of running apps and the apps in /Applications, /System/Applications and ~/Applications, plus Other…) and a bundle-ID field, "N rules in this profile →", and **Delete Profile…**.
+- **Active now.** While the window is in front the frontmost app is Magic Touch itself, so the screen follows the last *other* app that was frontmost and resolves the profiles for it with the engine's own `CompiledRuleSet.profileActivity` ([04 §8](04-gesture-engine.md#8-context-frontmost-app-and-profiles)).
+- **Delete** asks where the rules go: another profile (Default first) or deleted with it. **Default** can't be renamed or deleted (rules without a profile belong to it); changing it declares it in `"profiles"` the first time.
+- Saving follows [06 §1.2](06-data-model.md#12-editing-in-the-app-phase-2-g1).
+
 ## 6. Settings screen (sections, `Form .grouped`)
 
 | Section | Controls |
@@ -275,6 +286,15 @@ Edits apply live. They save with a 300 ms debounce and support undo through `Und
 | **Devices** | A table of trackpads: name, built-in or Bluetooth, size, live fps, and an enable toggle. "Identify" shows live fingers from that device on the canvas |
 | **System Gestures** | A read-only list of the built-in trackpad gestures and their on/off state (read from preferences), with conflicts marked. A button opens Trackpad Settings |
 | **Advanced** | Log level, Open config folder, Edit config.json in default editor, Export Diagnostics…, Reset Magic Touch… (confirmation) |
+
+**As built (G5).** **Settings** is an App item in the sidebar (⌘4; **Settings… ⌘,** in the app and status menus). The content column lists the panes (General, Feedback, Gestures, Devices, System Gestures, Permissions, Advanced) and the detail column shows the pane as a grouped `Form`. Every control saves when it changes, through the in-place editing of the `"settings"` object ([06 §1.2](06-data-model.md#12-editing-in-the-app-phase-2-g1)), with undo.
+- **General.** Launch at Login (the `SMAppService` state of [09 §8](09-system-integration.md#8-login-item): while macOS waits for approval it says so, with **Open Login Items**; a copy on a disk image explains why it can't), Show menu bar icon, Show Dock icon, the global shortcut **Turn Magic Touch on or off** (`KeyboardShortcuts.Recorder`; the shortcut lives in `UserDefaults`, not in `config.json`, so `pauseShortcutName` is unused), Check for updates automatically (Sparkle's own setting) and Check Now. Both update controls are off, with an explanation, when the build has no Sparkle key.
+- **Feedback.** HUD on/off, position, size, show dry-run triggers, show errors; haptics; sound. A note says that volume, brightness and keyboard backlight rules use the macOS HUD ([05 §3](05-actions.md#3-feedback)).
+- **Gestures.** Every numeric threshold of [04 §5.1](04-gesture-engine.md), grouped as Timing, Movement and Palms (`SettingsCatalog` in `RuleEditing`): a slider, the value as a number you can type (ms, %, ×, °, mm), a **?** help popover and **Default** when it differs. Also Swipes fire (on threshold or on lift), slide acceleration, palm rejection, Ignore gestures after typing (Off, 150–1000 ms) with the Input Monitoring state and Open Settings, and **Reset All to Defaults…** (removes `thresholds`, `palmRejection` and `ignoreAfterTypingMs` from the file).
+- **Devices.** The trackpads the runtime's `DeviceManager` already knows: name, built-in or Bluetooth/USB, size in mm, listening or not, and a switch that saves `settings.disabledDeviceIDs`. The pane only reads that list; it never enumerates, opens, starts or stops a device. The runtime applies the setting by unregistering (or registering) the device's frame callback ([03 §5.1](03-touch-input.md#51-never-stop-a-shared-device-101)). There is no live fps and no "Identify" (no live finger views).
+- **System Gestures.** The built-in gestures from `SystemGestureReader` with on/off, finger count, whether Magic Touch can block them and where to change them; each rule that duplicates one is marked "Conflicts with …". **Open Trackpad Settings** and **Read Again**.
+- **Permissions.** See §7.
+- **Advanced.** Log level (it filters `magictouch.log`, [06 §2](06-data-model.md#2-swift-model-configmodel)), Show Log, the config path with Open Config Folder and Edit config.json, **Export Diagnostics…** (the `mtctl doctor --export` zip, built in the app from its own status without the touch check, scripts redacted) and **Reset Magic Touch…**: after a confirmation it backs up `config.json` and replaces it with the Starter Pack, turns Magic Touch on, ends a pause and the menu's dry run, and schedules the onboarding for the next launch. It leaves the login item, permissions and trackpad settings alone.
 
 ## 7. Permissions screen and onboarding
 
@@ -294,6 +314,18 @@ Statuses refresh automatically when the app becomes active, and every 2 s while 
 5. **Built-in gesture check.** Lists the conflicting system gestures with toggles that link out. Recommends turning off "Look up (tap with three fingers)" if Middle Click is wanted.
 6. **Starter Pack.** A checklist of the Starter Pack rules, with the conflicting ones pre-unchecked.
 7. **Try it.** "Tap with three fingers…", and the page confirms when the rule fires 🎉. Done.
+
+**As built (G5).**
+- **Permissions** is a pane of Settings, also in the sidebar (with a badge while Accessibility is missing) and in the status menu ("Accessibility Permission Missing…"). There are cards for Accessibility (Ask Again shows the system prompt; Open System Settings; Show App in Finder for dragging into the list — the `mtctl doctor --fix` steps), Input Monitoring ("Not needed yet" unless ignore-after-typing is on) and Automation (it can't be checked ahead of time; Open System Settings), plus **Re-check**. The pane re-reads `PermissionCenter` every 2 s while it is visible; the center also refreshes on activation.
+- **Onboarding** is the `"onboarding"` window. Its pages and buttons come from `OnboardingFlow` (`RuleEditing`, unit-tested):
+  1. **Welcome**, with a static trackpad canvas of the zones (no animated hero: there are no live finger views).
+  2. **Accessibility**: Allow Access… (the system prompt) and Open System Settings. The page polls every second, and Continue unlocks when the grant arrives. **Skip for Now** moves on (the issue stays in the menu).
+  3. **Input Monitoring**: optional, with Skip.
+  4. **Built-in gestures**: the Starter Pack rules that duplicate a built-in gesture that is on, with the reason (from `ConflictAnalyzer`), Open Trackpad Settings and Check Again.
+  5. **Starter Pack**: a checklist of the Starter Pack rules (chip and action). Rules that duplicate a built-in gesture that is on start unchecked; the others start as the pack (or the file) has them. **Save and Continue** turns the listed rules on or off in `config.json` and adds checked ones that are missing, in one undoable edit.
+  6. **Done**: "Try it: tap the trackpad with three fingers", which turns into "Middle Click fired" when any rule fires; Open Magic Touch and Done.
+  The **touch check** page was not built (no live mirror); `mtctl doctor` checks MultitouchSupport.
+- The wizard opens at launch on the **first launch** only — when there was no `config.json` yet (the runtime then writes the Starter Pack) — until it is finished or closed (`MTOnboardingPending` and `MTOnboardingCompleted` in `UserDefaults`). **Help ▸ Show Onboarding** opens it again, and Reset Magic Touch schedules it again. UI tests open it with `--uitest-onboarding`.
 
 ## 8. HUD
 
@@ -332,6 +364,8 @@ Statuses refresh automatically when the app becomes active, and every 2 s while 
 
 **As built (G1).** The status menu is still the v1.0 menu of §0.2 plus **Edit Rules… (⌘,)**; the items above are G3.
 
+**As built (G5).** The status menu keeps the v1.0 items of §0.2 and adds **Profiles ▸** (a switch per profile, and Edit Profiles…), "Accessibility Permission Missing…" (opens Permissions) while it is missing, **Edit Rules…**, **Settings… (⌘,)** and **Gesture Cheat Sheet**. "Open Magic Touch… ⌘O" and "New Rule…" are not there (Edit Rules… and the window's ⌘N cover them). The global shortcut (Settings ▸ General) toggles Enabled; the menu does not show it.
+
 ### 9.2 Main menu (when the window is open; `.commands`)
 
 | Menu | Items |
@@ -345,6 +379,16 @@ Statuses refresh automatically when the app becomes active, and every 2 s while 
 | **Help** | Magic Touch Help (opens the docs site) · Gesture Cheat Sheet (a sheet with all current rules as glyphs, which can be printed) · Release Notes · Report an Issue… (opens a GitHub issue with diagnostics attached instructions) · Open Logs |
 
 Each command is implemented with a `FocusedValue` or the `AppCoordinator`, so menu items enable and disable correctly.
+
+**As built (G5).**
+- **Magic Touch:** About, Check for Updates…, **Settings… (⌘,)** (opens the window at Settings).
+- **File:** New Rule ⌘N, New Zone ⇧⌘N, New Profile ⌥⌘N, **Import Rules… ⌘O**, **Export Rules… ⇧⌘E** and **Export Selected Rules…** ([06 §5](06-data-model.md#5-import-and-export)). Dropping a `.magictouch` file on the rules list, or opening one in Finder, imports it too.
+- **Edit:** the standard items and Duplicate ⌘D; ⌫ deletes in the lists. Rules don't copy as JSON (use Export).
+- **View:** Rules ⌘1, Zones ⌘2, Profiles ⌘3, Settings ⌘4, Permissions ⌘5, and the standard sidebar item. The canvas toggles stay on the Zones screen; there are no finger-trail or velocity items (no live views).
+- **Gestures:** Enable Magic Touch ⌘E, Dry Run Mode ⇧⌘D, **Test Selected Rule ⌘T**, Enable/Disable Selected Rule ⌥⌘E, Go Live, Delete Selected Rules, Add Starter Pack… and Open config.json.
+- **Help:** Magic Touch Help (the docs site), **Gesture Cheat Sheet ⇧⌘/**, Release Notes (GitHub releases), Report an Issue… (a new GitHub issue with a template that asks for the diagnostics zip), Open Logs and **Show Onboarding**.
+- Commands that act on the selection (Duplicate, Export Selected, Test, Enable/Disable, Go Live, Delete) read the focused main window's `EditorContext` through `@FocusedValue(\.editorContext)` and are disabled when that window isn't in front; the others use the `AppCoordinator` and open the window when needed.
+- **Gesture Cheat Sheet** (its own window, or a sheet): every enabled rule grouped by profile (with the scope, and "Off" for a profile that is off). Each row has a mini `TrackpadCanvas` with the rule's zone, the gesture's SF Symbol, the trigger chip and phrase ("2·↕ Right Edge", "2-finger slide on Right Edge"), → the action with its symbol, and the rule name (marked "dry run" when it is). **Copy as Text** and **Print…** (rendered in light mode). The grouping is `CheatSheet` in `RuleEditing`.
 
 **As built (G1).** The main menu has **Magic Touch ▸ Edit Rules… (⌘,)** in place of Settings…, **File ▸ New Rule (⌘N)**, the standard Edit menu (Undo and Redo go through the editor's `UndoManager`; ⌫ deletes the selected rules in the list) and a **Rules** menu: Duplicate (⌘D), Enable, Disable (⌥⌘E), Go Live, Delete, Add Starter Pack and Open config.json. Test This Rule (⌘T) is a button in the editor. The commands read the editor state from the `AppCoordinator`. Profiles, import and export, and the remaining View and Help items are G3. G2 added **File ▸ New Zone (⇧⌘N)** and **View ▸ Rules (⌘1) / Zones (⌘2)**.
 
