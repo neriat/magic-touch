@@ -1,17 +1,41 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld fps · %lld dropped" : {
+      "extractionState" : "manual"
+    },
     "About" : {
 
     },
+    "All Devices" : {
+      "extractionState" : "manual"
+    },
     "App" : {
 
+    },
+    "Connect a Magic Trackpad. It appears here automatically." : {
+      "extractionState" : "manual"
+    },
+    "Device" : {
+      "extractionState" : "manual"
+    },
+    "Grid" : {
+      "extractionState" : "manual"
+    },
+    "Hover" : {
+      "extractionState" : "manual"
+    },
+    "IDs" : {
+      "extractionState" : "manual"
     },
     "Library" : {
 
     },
     "Magic Touch" : {
 
+    },
+    "No Trackpad Found" : {
+      "extractionState" : "manual"
     },
     "Open Magic Touch…" : {
 
@@ -43,8 +67,23 @@
     "This section arrives in a later milestone." : {
 
     },
+    "Touch Input Unavailable" : {
+      "extractionState" : "manual"
+    },
+    "Touch the trackpad" : {
+      "extractionState" : "manual"
+    },
+    "Trackpad mirror" : {
+      "extractionState" : "manual"
+    },
+    "Trails" : {
+      "extractionState" : "manual"
+    },
     "Trainer" : {
 
+    },
+    "Velocity" : {
+      "extractionState" : "manual"
     },
     "Zones" : {
 

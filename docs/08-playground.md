@@ -106,6 +106,7 @@ Recording captures raw frames, so engine bugs can be reproduced exactly and fixt
 {"type":"footer","frames":523,"duration":4.1}
 ```
 
+- Frame lines may also carry `"d"` (the device ID, only when it differs from the header's device), and touches may carry `"mm"` (absolute position in mm, omitted when zero), so a round trip is lossless. Readers skip unknown line types and reject a newer `version`.
 - **Recording:** use ⌘R, or the ● Rec button. The recording stops with ⇧⌘R or after 60 s. Recordings save to `Recordings/` with an auto name and an optional note.
 - **Replay** (the ▶ menu): choose a recording and a speed (0.25×, 0.5×, 1×, 2×).
   - Replay feeds a **separate engine instance**, built from the current config, with the clock driven by frame timestamps. Replay is always dry run.
