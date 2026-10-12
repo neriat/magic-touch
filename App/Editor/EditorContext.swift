@@ -1,0 +1,140 @@
+import ActionKit
+import AppKit
+import ConfigModel
+import ConfigStore
+import MagicTouchRuntime
+import Observation
+import RuleEditing
+import SystemIntegration
+
+/// What the sidebar shows (docs/07 §3).
+enum SidebarItem: Hashable {
+    /// Every rule, grouped by profile.
+    case allRules
+    /// The rules of one profile.
+    case profile(UUID)
+}
+
+/// The rule editor window's state: the editing model plus what comes from the running app
+/// (fired rules, conflicts with the built-in gestures, test results, "Run action now").
+@MainActor
+@Observable
+final class EditorContext {
+    /// The edits and the file.
+    let model: RuleEditorModel
+    /// The running app (`nil` in previews).
+    @ObservationIgnored let runtime: MagicTouchRuntime?
+
+    /// The search text.
+    var search = ""
+    /// The sidebar selection.
+    var sidebar: SidebarItem? = .allRules
+    /// Rules that fired in the last second (the ⚡ badge).
+    private(set) var firedRecently: Set<UUID> = []
+    /// The last "Test this rule" result per rule.
+    var testResults: [UUID: RuleTestOutcome] = [:]
+    /// Rules being tested now.
+    private(set) var testing: Set<UUID> = []
+    /// The last "Run now" result per rule.
+    var runResults: [UUID: String] = [:]
+
+    @ObservationIgnored private var flashTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var conflictCache: (data: Data, conflicts: [Conflict])?
+
+    init(model: RuleEditorModel, runtime: MagicTouchRuntime?) {
+        self.model = model
+        self.runtime = runtime
+        model.systemGestures = { [weak runtime] in runtime?.systemGestures ?? SystemGestureReader.read() }
+    }
+
+    /// The current file, if it can be edited.
+    var snapshot: EditorSnapshot? { model.snapshot }
+
+    /// The conflicts of the file (docs/04 §9), against the built-in gestures that are on.
+    var conflicts: [Conflict] {
+        guard let snapshot else { return [] }
+        if let cache = conflictCache, cache.data == snapshot.data { return cache.conflicts }
+        let conflicts = ConflictAnalyzer.analyze(snapshot.config, systemGestures: runtime?.systemGestures ?? [])
+        conflictCache = (snapshot.data, conflicts)
+        return conflicts
+    }
+
+    /// The rules with a conflict badge.
+    var flaggedRules: Set<UUID> { ConflictItem.flaggedRules(conflicts) }
+
+    /// Whether Magic Touch is on (the toolbar switch).
+    var isEnabled: Bool {
+        get { runtime?.isEnabled ?? true }
+        set { runtime?.setEnabled(newValue) }
+    }
+
+    /// The menu's dry run (the toolbar switch).
+    var isDryRun: Bool {
+        get { runtime?.menuDryRun ?? false }
+        set { runtime?.setDryRun(newValue) }
+    }
+
+    /// Marks a rule as fired for a second (docs/07 §3.1).
+    func fired(_ ruleID: UUID) {
+        firedRecently.insert(ruleID)
+        flashTasks[ruleID]?.cancel()
+        flashTasks[ruleID] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.firedRecently.remove(ruleID)
+        }
+    }
+
+    /// Runs "Test this rule" (docs/07 §3.2): the rule's gesture through the engine, dry run.
+    func test(_ ruleID: UUID) async {
+        guard let snapshot, !testing.contains(ruleID) else { return }
+        testing.insert(ruleID)
+        defer { testing.remove(ruleID) }
+        testResults[ruleID] = await RuleTester.test(ruleID: ruleID, in: snapshot)
+    }
+
+    /// Runs an action once, now ("Run action now", and "Run now" for scripts).
+    func run(_ action: Action, for rule: Rule) async {
+        guard let runtime else {
+            runResults[rule.id] = "Not available in previews"
+            return
+        }
+        let context = ActionContext(
+            ruleName: rule.name, fingers: rule.trigger.fingers, gesture: rule.trigger.gesture.typeName)
+        let report = await runtime.dispatcher.run(action, context: context)
+        var lines = [report.result.summary]
+        if let output = report.output, !output.isEmpty { lines.append(output) }
+        runResults[rule.id] = lines.joined(separator: "\n")
+        runtime.activity.write("EDITOR", "Ran \"\(rule.name)\" from the editor → \(report.result.summary)")
+    }
+
+    /// Runs a conflict fix.
+    func apply(_ fix: ConflictItem.Fix) {
+        switch fix {
+        case .disableRule(let id, _): model.setEnabled(false, ruleIDs: [id])
+        case .openTrackpadSettings: PermissionCenter.openTrackpadSettings()
+        }
+    }
+
+    /// The rows the list shows: filtered by the sidebar and the search text.
+    func visibleEntries() -> [RuleEntry] {
+        guard let snapshot else { return [] }
+        var entries = snapshot.entries
+        if case .profile(let id)? = sidebar { entries = entries.filter { $0.profileID == id } }
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return entries }
+        let zones = snapshot.config.zones
+        return entries.filter { entry in
+            var haystack = entry.name
+            if let rule = entry.rule {
+                haystack += " " + RulePresentation.triggerChip(rule.trigger, zones: zones)
+                haystack += " " + RulePresentation.actionLabel(rule.action)
+                haystack += " " + RulePresentation.gestureNoun(rule.trigger.gesture)
+            }
+            return haystack.lowercased().contains(query)
+        }
+    }
+
+    /// The profiles in file order (Default first).
+    var profiles: [Profile] { snapshot?.config.profiles ?? [] }
+}

@@ -11,7 +11,7 @@
 | UI prefs / enabled flag | `UserDefaults` (`com.magictouch.app`) |
 | Import/export file | `*.magictouch`, the same JSON as config with `"kind": "ruleExport"`. UTType `com.magictouch.rules`, conforming to `public.json` |
 
-**Writes** are atomic: write to a temp file, then `replaceItemAt`. Writes are debounced by 300 ms after edits. In v1.0 the app writes the config only when creating the default file or migrating. It never rewrites a file the user edited.
+**Writes** are atomic: write to a temp file, then `replaceItemAt`. The app writes the config when creating the default file, when migrating, and — since Phase 2 G1 — when the user saves an edit in the rule editor window ([§1.2](#12-editing-in-the-app-phase-2-g1)). Each GUI save is an explicit user action, is backed up first, and changes only the rules it touches. Nothing else ever rewrites a file the user edited.
 
 **File watching:** `DispatchSource.makeFileSystemObjectSource` watches `config.json`. It handles editors that save through rename-and-replace by re-arming the watch on `.delete`/`.rename`. External edits are reloaded within 1 s, validated, logged (`CONFIG Reloaded …`) and published to the engine. If the new file is invalid, the last valid rule set stays active, and an issue is raised.
 
@@ -49,6 +49,23 @@ A minimal hand-written rule:
 ```
 
 `mtctl validate` ([13 §2](13-cli-and-verification.md#2-commands)) is the companion tool. It checks the file and explains each problem with the rule name and JSON path. The verbose form with explicit IDs, shown in §6, is also valid. It is what the app writes for the default config.
+
+## 1.2 Editing in the app (Phase 2, G1)
+
+The rule editor window ([07 §3](07-ui-ux.md#3-main-window)) and hand-editing coexist. The file stays the source of truth; the GUI is one more editor of it.
+
+- **Each edit starts from the file on disk.** The editor re-reads `config.json`, applies the one change (a rule's field, enable, delete, duplicate, reorder, move to a profile, a new rule, the Starter Pack, a zone's rectangle), validates the result with the loader, and writes it. A text-editor save a moment earlier is never lost. `ConfigStore.saveEdit` refuses to write when the file changed between the read and the write.
+- **Invalid edits are never written.** If the change would make any rule fail to load (for example a pinch with one finger, an empty shell command, a duplicate name), the edit is refused, the file is untouched, and the editor shows why. A file that is not usable at all (not JSON, wrong shape, newer schema) is shown as an error and cannot be edited until it is fixed by hand.
+- **Backups.** Before each write, the file as it is is backed up to `Backups/` (deduplicated against the newest backup), then the new file is written atomically and reloaded at once, so the runtime and `mtctl` see it immediately.
+- **Minimal diffs.** The editor parses the file with byte positions and splices only the text of the array element it changes. Untouched rules, zones and profiles, `"$schema"`, settings, unknown keys, invalid rules, unknown action types and the user's formatting stay byte for byte. A changed rule keeps its key order and its one-line or multi-line layout; within it only the changed parts are rewritten:
+  - unchanged triggers and actions keep their raw JSON (names, `"keys"`, short forms such as `"gesture": "tap"`)
+  - zones and profiles stay referenced the way the rule referenced them (`"zone": "Right Edge"` or `"zoneID"`, `"profile"` or `"profileID"`); a preset the file never declares is written by name
+  - changed shortcuts are written as `"keys": "cmd+shift+t"`; defaults (`"enabled": true`, `"count": 1`, …) are left out unless the rule already had the key
+- **IDs don't churn.** A rule without an `"id"` never gets one; renaming it changes its name-derived ID, as it would for a hand edit. A rule with an explicit `"id"` keeps it. New rules follow the file's style: no IDs and names in a hand-written file, IDs in the verbose default config.
+- **Undo** (⌘Z) restores the previous file, only while the file still holds the editor's last write; after an external edit the undo history is dropped with a message.
+- **Live updates.** Edits made in a text editor update the open window within the usual reload time.
+
+As built, each control saves as soon as it changes; text fields save when submitted or when they lose focus, and script editors also save 1.5 s after typing stops (instead of the 300 ms debounce of earlier drafts of this spec).
 
 ## 2. Swift model (`ConfigModel`)
 
@@ -267,7 +284,7 @@ The repo ships `Schema/magictouch-config.schema.json` (JSON Schema draft 2020-12
 - **Short forms.** `"gesture": "tap"` means `{"type": "tap"}` (any type without parameters), and `"action": "none"` means `{"type": "none"}`. `"keys"` also accepts `plus`/`minus` (and `cmd++`) for `=`/`-`, `enter`, `esc`, `backspace` and `forwarddelete`.
 - **System commands** are a plain string (`"missionControl"`) or, when they take a parameter, an object: `{"type": "switchToSpace", "space": 2}`, `{"type": "screenshot", "kind": "interactive" | "selection" | "fullScreen"}`. Pinch directions are `"in"`/`"out"` and rotate directions `"cw"`/`"ccw"`. Missing `settings` keys take their defaults.
 - **Unknown keys** in the top level, settings, rules and triggers are warnings; unknown gesture and action types are errors (they would otherwise be typos).
-- **Writing.** The store writes only the default config (first launch, `mtctl init`) and migrations, atomically, never a file the user edited. `ConfigWriter` writes keys in a readable order with `"$schema"` first. `mtctl` never writes, except `init`.
+- **Writing.** The store writes the default config (first launch, `mtctl init`), migrations and, since G1, the edits the user saves in the rule editor (`saveEdit`, §1.2), always atomically. `ConfigWriter` writes keys in a readable order with `"$schema"` first. `mtctl` never writes, except `init`.
 - **Watching.** A `DispatchSource` on the file (write, extend, attrib, link, delete, rename, revoke). After a delete or rename it re-arms on the new file (polling every 50 ms until it exists). Bursts are coalesced for 100 ms and unchanged content is ignored. Measured: an edit shows `CONFIG Reloaded` in the log about 110–190 ms after the save.
 - **IDs** are UUID v5 (SHA-1) of `"rule:"`, `"zone:"` or `"profile:"` plus the name, in the namespace `4D544348-5A6B-4E2C-9F21-3B7A0D11C0DE`.
 - **Gesture availability.** Rules whose gesture type had no recognizer yet (slide, pinch, rotate, tip-tap before M4) load fine; the engine skips them, the log says why, and `mtctl validate` reports a warning. Since M4 every gesture type runs; a 1-finger `tipTap` is the remaining engine-invalid trigger (it needs a resting finger).

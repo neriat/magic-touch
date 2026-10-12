@@ -3,6 +3,7 @@ import ConfigModel
 import ConfigStore
 import MagicTouchRuntime
 import Observation
+import RuleEditing
 import SystemIntegration
 import TouchCore
 import TouchScript
@@ -18,6 +19,8 @@ final class AppCoordinator {
     let runtime: MagicTouchRuntime
     /// Sparkle updates (docs/10 §6).
     let updater: Updater
+    /// The rule editor window's state (docs/07 §3).
+    let editor: EditorContext
     /// True for 0.5 s after a rule fires (the menu-bar icon flashes).
     private(set) var isFlashing = false
     /// The login item's state (docs/09 §8).
@@ -45,7 +48,10 @@ final class AppCoordinator {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         if isUITest {
             let fake = FakeTouchSource.demo(loops: false, autoplay: false)
-            let folder = FileManager.default.temporaryDirectory.appending(path: "MagicTouchUITest-\(UUID().uuidString)")
+            // The UI tests pass their own folder so they can read the config the editor writes.
+            let folder =
+                ProcessInfo.processInfo.environment["MT_UITEST_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
+                ?? FileManager.default.temporaryDirectory.appending(path: "MagicTouchUITest-\(UUID().uuidString)")
             var options = MagicTouchRuntime.Options.app(version: version, stateStore: nil, source: .touchSource(fake))
             options.configURL = folder.appending(path: "config.json")
             options.logFileURL = nil
@@ -57,6 +63,7 @@ final class AppCoordinator {
             options.loginItemState = { LoginItem.state }
             runtime = MagicTouchRuntime(options: options)
         }
+        editor = EditorContext(model: RuleEditorModel(store: runtime.config), runtime: runtime)
     }
 
     /// Starts the runtime and the first-launch flow.
@@ -74,7 +81,9 @@ final class AppCoordinator {
     // MARK: Events
 
     private func handle(_ event: RuntimeEvent) {
+        if case .configLoaded = event { editor.model.refresh() }
         guard case .triggered(let record) = event else { return }
+        editor.fired(record.ruleID)
         let settings = runtime.snapshot?.config.settings ?? .init()
         let isStep = record.kind != "discrete"
         if settings.hud.enabled && (!record.dryRun || settings.hud.showDryRun)
