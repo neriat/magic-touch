@@ -19,6 +19,18 @@ struct EditorCommands: Commands {
             }
             .keyboardShortcut("n")
             .disabled(editor.snapshot == nil)
+            Button("New Zone") {
+                editor.addZone()
+                open()
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .disabled(editor.snapshot == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Button("Rules") { editor.sidebar = .allRules }
+                .keyboardShortcut("1")
+            Button("Zones") { editor.sidebar = .zones }
+                .keyboardShortcut("2")
         }
         CommandMenu("Rules") {
             let model = editor.model

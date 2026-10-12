@@ -78,13 +78,16 @@ public enum RuleTester {
         return "com.magictouch.rule-test"
     }
 
-    /// Tests rule `ruleID` of `snapshot`. The rule is turned on for the test if it is off.
-    public static func test(ruleID: UUID, in snapshot: EditorSnapshot) async -> RuleTestOutcome {
+    /// Tests rule `ruleID` of `snapshot`. The rule is turned on for the test if it is off. The
+    /// gesture starts at `start`, or at the centre of the rule's zone.
+    public static func test(ruleID: UUID, in snapshot: EditorSnapshot, start: (Double, Double)? = nil) async
+        -> RuleTestOutcome
+    {
         guard let rule = snapshot.entry(for: ruleID)?.rule else { return .unavailable("Save the rule first") }
         let config = snapshot.config
         let profile = config.profiles.first { $0.id == rule.profileID }
         let thresholds = rule.trigger.thresholds?.applied(to: config.settings.thresholds) ?? config.settings.thresholds
-        let start = startPoint(for: rule, zones: config.zones)
+        let start = start ?? startPoint(for: rule, zones: config.zones)
         guard let phrase = phrase(for: rule, thresholds: thresholds, start: start) else {
             return .unavailable("This gesture can't be simulated")
         }

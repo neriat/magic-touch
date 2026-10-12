@@ -13,6 +13,8 @@ enum SidebarItem: Hashable {
     case allRules
     /// The rules of one profile.
     case profile(UUID)
+    /// The Zones screen (docs/07 §4).
+    case zones
 }
 
 /// The rule editor window's state: the editing model plus what comes from the running app
@@ -113,6 +115,45 @@ final class EditorContext {
         switch fix {
         case .disableRule(let id, _): model.setEnabled(false, ruleIDs: [id])
         case .openTrackpadSettings: PermissionCenter.openTrackpadSettings()
+        }
+    }
+
+    // MARK: Zones
+
+    /// The zone selected on the Zones screen.
+    var selectedZoneID: UUID?
+    /// Shows the 10% grid on the zone canvas.
+    var showsZoneGrid = true
+    /// Snaps zone edges to the 5% grid and to other zones while drawing.
+    var snapsZones = true
+
+    /// The zones of the file: declared ones and the presets rules name.
+    var zones: [Zone] { snapshot?.config.zones ?? [] }
+
+    /// Width ÷ height of the trackpad: the built-in one's, else the first one's, else 16:10.
+    var padAspectRatio: Double {
+        let devices = runtime?.touchSource?.devices ?? []
+        let device = devices.first(where: \.isBuiltIn) ?? devices.first
+        return PadShape.aspectRatio(surfaceSizeMM: device?.surfaceSizeMM)
+    }
+
+    /// Shows the Zones screen with `zoneID` selected ("Edit Zones…").
+    func showZones(selecting zoneID: UUID?) {
+        sidebar = .zones
+        if let zoneID { selectedZoneID = zoneID }
+    }
+
+    /// Shows the rules list with `ruleIDs` selected ("Used by N rules →").
+    func showRules(_ ruleIDs: [UUID]) {
+        sidebar = .allRules
+        search = ""
+        model.selection = Set(ruleIDs.map { .rule($0) })
+    }
+
+    /// Adds a zone with the default rectangle and selects it (+ Add, File ▸ New Zone).
+    func addZone() {
+        if let zone = model.createZone(rect: ZoneEdits.defaultRect) {
+            showZones(selecting: zone.id)
         }
     }
 

@@ -102,7 +102,9 @@ let package = Package(
         ),
         .testTarget(
             name: "RuleEditingTests",
-            dependencies: ["RuleEditing", "ConfigModel", "ConfigStore", "MagicTouchRuntime"],
+            dependencies: [
+                "RuleEditing", "ConfigModel", "ConfigStore", "MagicTouchRuntime", "TouchScript", "TouchCore",
+            ],
             swiftSettings: swiftSettings
         ),
         .testTarget(

@@ -159,48 +159,4 @@ public enum RuleEdits {
         try document.insertRules(objects)
         return document.data
     }
-
-    /// Adds a custom zone named `name`, or changes the rectangle of the existing zone with that
-    /// name (declared in the file, or a preset, which then becomes declared).
-    public static func setZone(name: String, rect: NormRect, in snapshot: EditorSnapshot) throws(Failure) -> Data {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { throw Failure("a zone needs a name") }
-        guard trimmed.lowercased() != "whole pad" else { throw Failure("\"Whole Pad\" is not a zone name") }
-        let inside = rect.x >= 0 && rect.y >= 0 && rect.maxX <= 1.000_001 && rect.maxY <= 1.000_001
-        guard inside, rect.width >= 0.05, rect.height >= 0.05 else {
-            throw Failure("the zone must lie within 0…1 and be at least 5% × 5%")
-        }
-        let rectJSON = JSONValue.object([
-            "x": .number(round(rect.x)), "y": .number(round(rect.y)), "width": .number(round(rect.width)),
-            "height": .number(round(rect.height)),
-        ])
-        var document = snapshot.document
-        let raws = document.zones
-        func declaredName(_ value: JSONValue) -> String? {
-            if let key = value.string { return ZonePreset(rawValue: key)?.defaultName ?? key }
-            if let name = value.object?["name"]?.string { return name }
-            return value.object?["builtInPreset"]?.string.flatMap { ZonePreset(rawValue: $0)?.defaultName }
-        }
-        if let index = raws.firstIndex(where: { declaredName($0)?.lowercased() == trimmed.lowercased() }) {
-            var object = raws[index].object ?? [:]
-            if let key = raws[index].string, let preset = ZonePreset(rawValue: key) {
-                object["name"] = .string(preset.defaultName)
-                object["builtInPreset"] = .string(preset.rawValue)
-            }
-            object["rect"] = rectJSON
-            try document.replaceZone(at: index, with: .object(object))
-        } else {
-            let existing = snapshot.config.zones.first { $0.name.lowercased() == trimmed.lowercased() }
-            var object: [String: JSONValue] = ["name": .string(existing?.name ?? trimmed), "rect": rectJSON]
-            object["color"] = .string(existing?.color.hex ?? "#8E8E93")
-            if let preset = existing?.builtInPreset { object["builtInPreset"] = .string(preset.rawValue) }
-            try document.appendZone(.object(object))
-        }
-        return document.data
-    }
-
-    /// Rounds to 3 decimals so typed values stay readable in the file.
-    private static func round(_ value: Double) -> Double {
-        (value * 1000).rounded() / 1000
-    }
 }
