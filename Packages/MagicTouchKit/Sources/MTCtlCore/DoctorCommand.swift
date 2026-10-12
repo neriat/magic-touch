@@ -38,12 +38,9 @@ enum DoctorCommand {
     @MainActor
     static func run(_ arguments: [String]) async throws(CommandFailure) -> ExitCode {
         let parsed = try ParsedArguments.parse(
-            arguments, flags: ["json", "quick", "fix"], options: ["config", "export", "app", "timeout"],
-            maxPositionals: 0)
+            arguments, flags: ["json", "quick", "fix", "include-scripts"],
+            options: ["config", "export", "app", "timeout", "log-hours"], maxPositionals: 0)
         if parsed.has("fix") { return try await GrantAccessibility.run(parsed) }
-        if parsed.value("export") != nil {
-            throw CommandFailure("--export (the diagnostics bundle) arrives in M5 (docs/12)")
-        }
         var checks: [DoctorCheck] = []
         checks += DoctorChecks.system()
         let status = try? RuntimeStatus.read()
@@ -52,29 +49,16 @@ enum DoctorCommand {
         checks += await DoctorChecks.touch(sample: !parsed.has("quick"))
         checks += DoctorChecks.config(configURL(parsed.value("config")))
         checks += DoctorChecks.misc(status)
-
+        let config = configURL(parsed.value("config"))
+        checks += DoctorChecks.profilesAndSystem(status, configURL: config)
+        if let export = parsed.value("export") {
+            let request = DiagnosticsExport.Request(
+                path: export, configURL: config, includeScripts: parsed.has("include-scripts"),
+                logHours: try DoctorChecks.logHours(parsed), json: parsed.has("json"))
+            return try await DiagnosticsExport.run(request, checks: checks)
+        }
         if parsed.has("json") {
-            var object: [String: Any] = [
-                "checks": checks.map { check -> [String: Any] in
-                    var item: [String: Any] = [
-                        "id": check.id, "status": check.status.rawValue, "title": check.title, "detail": check.detail,
-                    ]
-                    if let fix = check.fix { item["fix"] = fix }
-                    return item
-                },
-                "terminalAccessibility": AXIsProcessTrusted(),
-                "terminalApp": TerminalApp.name ?? "",
-            ]
-            if let status, status.isProcessAlive {
-                object["suppression"] = [
-                    "leaked": status.suppression.leaked, "swallowed": status.suppression.swallowed,
-                    "scroll": status.suppression.scroll ?? 0, "momentum": status.suppression.momentum ?? 0,
-                    "gestures": status.suppression.gestures ?? 0, "clicks": status.suppression.clicks ?? 0,
-                ]
-                object["eventTap"] = ["state": status.eventTap.state, "reenabled": status.eventTap.reenabled ?? 0]
-                object["app"] = ["pid": status.process.pid, "enabled": status.enabled, "paused": status.paused]
-            }
-            Console.json(object)
+            Console.json(jsonReport(checks, status: status))
         } else {
             for check in checks {
                 print("\(check.status.mark) \(check.title): \(check.detail)")
@@ -83,6 +67,32 @@ enum DoctorCommand {
         }
         if !AXIsProcessTrusted() { return .missingPermission }
         return checks.contains { $0.status == .error } ? .commandError : .success
+    }
+
+    /// The `--json` object: the checks, plus the app's state from its status file.
+    @MainActor
+    static func jsonReport(_ checks: [DoctorCheck], status: RuntimeStatus?) -> [String: Any] {
+        var object: [String: Any] = [
+            "checks": DiagnosticsExport.checksJSON(checks),
+            "terminalAccessibility": AXIsProcessTrusted(),
+            "terminalApp": TerminalApp.name ?? "",
+        ]
+        guard let status, status.isProcessAlive else { return object }
+        object["suppression"] = [
+            "leaked": status.suppression.leaked, "swallowed": status.suppression.swallowed,
+            "scroll": status.suppression.scroll ?? 0, "momentum": status.suppression.momentum ?? 0,
+            "gestures": status.suppression.gestures ?? 0, "clicks": status.suppression.clicks ?? 0,
+        ]
+        object["eventTap"] = ["state": status.eventTap.state, "reenabled": status.eventTap.reenabled ?? 0]
+        var app: [String: Any] = ["pid": status.process.pid, "enabled": status.enabled, "paused": status.paused]
+        if let until = status.pausedUntil, status.paused { app["pausedUntil"] = until.ISO8601Format() }
+        app["loginItem"] = status.loginItem
+        app["frontmost"] = status.frontmost
+        app["profiles"] = status.profiles?.active
+        app["disabledBy"] = status.profiles?.disabledBy
+        app["suspended"] = status.suspended
+        object["app"] = app
+        return object
     }
 
 }
@@ -105,12 +115,27 @@ enum DoctorChecks {
         ]
     }
 
+    /// The log window `--export` collects, in hours (default 2, docs/09 §10).
+    static func logHours(_ parsed: ParsedArguments) throws(CommandFailure) -> Double {
+        guard let text = parsed.value("log-hours") else { return 2 }
+        guard let hours = Double(text), hours > 0, hours <= 48 else {
+            throw CommandFailure("--log-hours must be a number of hours in 0…48")
+        }
+        return hours
+    }
+
     @MainActor
     static func app(_ status: RuntimeStatus?) -> [DoctorCheck] {
         var checks: [DoctorCheck] = []
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.magictouch.app").first
         if let status, status.isProcessAlive {
             var state = status.enabled ? (status.paused ? "paused" : "enabled") : "disabled"
+            if status.enabled, status.paused, let until = status.pausedUntil {
+                state = "paused until \(until.formatted(date: .abbreviated, time: .shortened))"
+            }
+            if let suspended = status.suspended, !suspended.isEmpty {
+                state += ", suspended (\(suspended.joined(separator: ", ")))"
+            }
             if status.dryRun { state += ", dry run" }
             checks.append(
                 DoctorCheck(
@@ -185,7 +210,8 @@ enum DoctorChecks {
             DoctorCheck(
                 id: "inputMonitoring", status: input == kIOHIDAccessTypeGranted ? .ok : .info,
                 title: "Input Monitoring (\(terminal))",
-                detail: input == kIOHIDAccessTypeGranted ? "granted" : "not granted (optional; ignore-after-typing, M5)"
+                detail: input == kIOHIDAccessTypeGranted
+                    ? "granted" : "not granted (only the app needs it, for ignore-after-typing)"
             ))
         return checks
     }

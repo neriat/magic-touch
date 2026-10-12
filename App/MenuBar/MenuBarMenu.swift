@@ -9,6 +9,9 @@ struct MenuBarMenu: View {
         let runtime = coordinator.runtime
         Toggle("Enabled", isOn: Binding(get: { runtime.isEnabled }, set: { runtime.setEnabled($0) }))
             .keyboardShortcut("e")
+        if runtime.isPaused, let until = runtime.pausedUntil {
+            Text("Paused until \(until.formatted(date: .omitted, time: .shortened))")
+        }
         Menu("Pause") {
             Button("For 15 Minutes") { runtime.pause(until: Date().addingTimeInterval(15 * 60)) }
             Button("For 1 Hour") { runtime.pause(until: Date().addingTimeInterval(60 * 60)) }
@@ -60,6 +63,9 @@ struct MenuBarMenu: View {
         Toggle(
             "Launch at Login",
             isOn: Binding(get: { coordinator.launchesAtLogin }, set: { coordinator.setLaunchAtLogin($0) }))
+        if coordinator.loginItem == .requiresApproval {
+            Button("Approve Launch at Login in System Settings…") { coordinator.openLoginItems() }
+        }
         Button("Check for Updates…") {}
             .disabled(true)  // Sparkle arrives in M6.
         Button("About Magic Touch") {

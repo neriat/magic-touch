@@ -20,13 +20,16 @@ extension SimulateCommand {
             }
             let request = DebugSimulationRequest(
                 phrase: options.phrase, start: SIMD2(start.0, start.1), holdMs: options.holdMs, device: options.device,
-                configPath: configURL.path)
+                configPath: configURL.path, frontmost: options.frontmost)
             guard let url = request.url else { throw CommandFailure("could not build the debug URL") }
             let sentAt = Date()
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = false
+            // Send it to the running app itself: another copy (an installed release) may be the
+            // default handler of magictouch:// URLs.
+            let app = URL(fileURLWithPath: status.process.bundlePath)
             do {
-                _ = try await NSWorkspace.shared.open(url, configuration: configuration)
+                _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
             } catch {
                 throw CommandFailure("could not open \(url.absoluteString): \(error.localizedDescription)")
             }

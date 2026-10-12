@@ -65,12 +65,19 @@ extension MagicTouchRuntime {
     /// Plays `frames` in real time through a second engine that runs the config at `configURL`
     /// in dry run, while the event tap also honors that engine's claim (``debugClaim``). Lets
     /// `scripts/e2e.sh` check suppression in the running app without touching the trackpad or
-    /// the user's rules. Returns a summary. The app exposes it only in Debug builds.
-    public func runDebugSimulation(frames: [TouchFrame], configURL: URL, traits: DeviceTraits) async -> String {
+    /// the user's rules. The second engine follows this runtime's switches (enabled, paused,
+    /// suspended) and its frontmost app unless `frontmost` overrides it, so a paused app fires
+    /// nothing. Returns a summary. The app exposes it only in Debug builds.
+    public func runDebugSimulation(
+        frames: [TouchFrame], configURL: URL, traits: DeviceTraits, frontmost app: String? = nil
+    ) async -> String {
         let shadow = MagicTouchRuntime(
             options: Options(
-                configURL: configURL, source: .manual, execute: false, emitsEngineOutputs: true,
-                claimCell: debugClaim))
+                configURL: configURL, source: .manual, execute: false,
+                frontmostOverride: app ?? frontmost.bundleID, emitsEngineOutputs: true, claimCell: debugClaim))
+        shadow.isEnabled = isEnabled
+        shadow.pausedUntil = pausedUntil
+        shadow.suspensions = suspensions
         await shadow.start()
         guard shadow.snapshot != nil else {
             let summary = "failed: \(shadow.configError?.description ?? "could not load \(configURL.path)")"
@@ -92,7 +99,12 @@ extension MagicTouchRuntime {
             }
         }
         setDebugSimulation("running")
-        activity.write("DEBUG", "Simulating \(frames.count) frames with \(configURL.lastPathComponent) (dry run)")
+        var state = isEnabled ? (isPaused ? ", paused" : "") : ", disabled"
+        if !suspensions.isEmpty { state += ", suspended" }
+        activity.write(
+            "DEBUG",
+            "Simulating \(frames.count) frames with \(configURL.lastPathComponent) (dry run, frontmost "
+                + "\(shadow.frontmost.bundleID ?? "unknown")\(state))")
         await shadow.play(frames, drain: 0.3, speed: 1)
         shadow.stop()
         debugClaim.store(.none)

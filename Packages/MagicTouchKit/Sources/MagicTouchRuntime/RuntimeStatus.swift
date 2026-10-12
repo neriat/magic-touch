@@ -1,4 +1,5 @@
 import Foundation
+import GestureEngine
 import SystemIntegration
 
 /// The app status file, `~/Library/Application Support/MagicTouch/status.json` (docs/13 §5).
@@ -98,6 +99,39 @@ public struct RuntimeStatus: Sendable, Codable, Hashable {
         }
     }
 
+    /// The profiles that apply to the frontmost app (docs/04 §8).
+    public struct Profiles: Sendable, Codable, Hashable {
+        /// The active profiles, app-specific first.
+        public var active: [String]
+        /// The "disable in apps" profile that turns every gesture off in this app.
+        public var disabledBy: String?
+
+        /// Creates the description.
+        public init(active: [String], disabledBy: String? = nil) {
+            self.active = active
+            self.disabledBy = disabledBy
+        }
+
+        /// Copies a resolved ``ProfileActivity``.
+        public init(_ activity: ProfileActivity) {
+            self.init(active: activity.active, disabledBy: activity.disabledBy)
+        }
+    }
+
+    /// Ignore after typing (docs/09 §5).
+    public struct Typing: Sendable, Codable, Hashable {
+        /// `settings.ignoreAfterTypingMs` (0 is off).
+        public var ignoreAfterMs: Int
+        /// The keyboard tap: `running`, `failed: …`, `notStarted`, `stopped`, `off`.
+        public var tap: String
+    }
+
+    /// The device watchdog (docs/03 §5).
+    public struct Watchdog: Sendable, Codable, Hashable {
+        /// How many devices it restarted since launch.
+        public var restarts: Int
+    }
+
     /// The format version.
     public var version: Int
     /// When the file was written.
@@ -128,6 +162,20 @@ public struct RuntimeStatus: Sendable, Codable, Hashable {
     public var suppression: Suppression
     /// The last 20 triggers, newest first.
     public var recentTriggers: [TriggerRecord]
+    /// The frontmost app's bundle ID (M5).
+    public var frontmost: String?
+    /// The profiles that apply to it (M5).
+    public var profiles: Profiles?
+    /// Launch at login: `enabled`, `requiresApproval`, `notRegistered`, `notFound` (M5).
+    public var loginItem: String?
+    /// Why the engine is held: `sleeping`, `userSwitched`, `screenLocked` (M5).
+    public var suspended: [String]?
+    /// Ignore after typing (M5).
+    public var typing: Typing?
+    /// Whether the system's tap to click is on (M5; click suppression follows it).
+    public var tapToClick: Bool?
+    /// The device watchdog (M5).
+    public var watchdog: Watchdog?
 
     /// `~/Library/Application Support/MagicTouch/status.json`.
     public static var defaultURL: URL {

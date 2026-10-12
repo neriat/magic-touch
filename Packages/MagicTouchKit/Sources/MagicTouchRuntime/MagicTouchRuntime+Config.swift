@@ -35,6 +35,8 @@ extension MagicTouchRuntime {
             if update.createdDefault { logStarterDecisions() }
             refreshConflicts()
             pushContext()
+            updateKeyMonitor()
+            logProfilesIfChanged()
         }
         stateChanged()
         onEvent?(.configLoaded(update))

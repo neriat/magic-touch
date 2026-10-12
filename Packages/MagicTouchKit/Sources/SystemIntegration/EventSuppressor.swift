@@ -1,4 +1,5 @@
 import CoreGraphics
+import Darwin
 import Foundation
 import Synchronization
 
@@ -9,6 +10,8 @@ import Synchronization
 /// - The callback reads the claim with one atomic load (``claimSource``), runs
 ///   ``SuppressionPolicy`` and bumps atomic counters. No logging, allocation or actor hops.
 /// - When macOS disables the tap (timeout or user input), the callback re-enables it and counts it.
+/// - It notes when the user is clearly using a trackpad (an unmarked scroll with a phase, or a
+///   gesture-family event) in ``lastTrackpadActivity``, for the device watchdog (docs/03 §5).
 /// - Creating it needs Accessibility.
 public final class EventSuppressor: @unchecked Sendable {
     /// Where the tap sits.
@@ -80,6 +83,7 @@ public final class EventSuppressor: @unchecked Sendable {
     private let clickCount = Atomic<Int>(0)
     private let leakCount = Atomic<Int>(0)
     private let reenableCount = Atomic<Int>(0)
+    private let activityNanos = Atomic<UInt64>(0)
     /// Owned by the tap thread only.
     nonisolated(unsafe) private var policy = SuppressionPolicy()
     nonisolated(unsafe) private var tap: CFMachPort?
@@ -116,6 +120,20 @@ public final class EventSuppressor: @unchecked Sendable {
         counters.leaked = leakCount.load(ordering: .relaxed)
         counters.reenabled = reenableCount.load(ordering: .relaxed)
         return counters
+    }
+
+    /// When the tap last saw trackpad activity (an unmarked scroll with a phase, or a gesture
+    /// event), in `CLOCK_UPTIME_RAW` nanoseconds; 0 before the first one.
+    public var lastTrackpadActivity: UInt64 { activityNanos.load(ordering: .relaxed) }
+
+    /// Re-enables the tap if macOS disabled it (checked after wake, docs/09 §6). Returns `true`
+    /// when it had to.
+    @discardableResult
+    public func ensureEnabled() -> Bool {
+        guard let tap, isRunning, !CGEvent.tapIsEnabled(tap: tap) else { return false }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        reenableCount.add(1, ordering: .relaxed)
+        return true
     }
 
     /// Creates the tap on its own thread and waits until it runs (or failed). Returns the state.
@@ -189,6 +207,12 @@ public final class EventSuppressor: @unchecked Sendable {
         return true
     }
 
+    /// Stamps trackpad activity for the watchdog: one clock read and one atomic store.
+    private func noteActivity(_ event: TapEvent) {
+        guard event.isTrackpadActivity else { return }
+        activityNanos.store(clock_gettime_nsec_np(CLOCK_UPTIME_RAW), ordering: .relaxed)
+    }
+
     /// The callback body: O(1), no allocation, no logging.
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -204,6 +228,7 @@ public final class EventSuppressor: @unchecked Sendable {
             tapEvent.scrollPhase = event.getIntegerValueField(.scrollWheelEventScrollPhase)
             tapEvent.momentumPhase = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
         }
+        noteActivity(tapEvent)
         var leaked = 0
         let outcome = policy.decide(tapEvent, claim: SuppressionClaim(packed: claimSource()), leaked: &leaked)
         if leaked > 0 { leakCount.add(leaked, ordering: .relaxed) }
