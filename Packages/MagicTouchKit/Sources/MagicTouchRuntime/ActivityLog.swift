@@ -1,3 +1,4 @@
+import ConfigModel
 import Foundation
 import os
 
@@ -109,6 +110,10 @@ public final class ActivityLog {
     public private(set) var issues: [Issue] = []
     /// Called after every line is written (for `mtctl` echo and tests).
     public var onLine: ((String) -> Void)?
+    /// Which lines reach the log file (`settings.logLevel`, docs/06 §2): `debug` and `info` keep
+    /// every line; `notice` leaves out MISSED and STEP lines; `error` keeps only START, CONFIG and
+    /// ISSUE lines. The unified log always gets every line.
+    public var level: LogLevel = .info
 
     private var handle: FileHandle?
     private let logger = Logger(subsystem: "com.magictouch.app", category: "activity")
@@ -135,8 +140,17 @@ public final class ActivityLog {
         case "MISSED": logger.debug("\(line, privacy: .public)")
         default: logger.info("\(line, privacy: .public)")
         }
-        appendToFile(line)
+        if Self.keeps(tag, at: level) { appendToFile(line) }
         onLine?(line)
+    }
+
+    /// Whether a line tagged `tag` goes to the file at `level`.
+    public static func keeps(_ tag: String, at level: LogLevel) -> Bool {
+        switch level {
+        case .debug, .info: true
+        case .notice: tag != "MISSED" && tag != "STEP"
+        case .error: ["START", "CONFIG", "ISSUE"].contains(tag)
+        }
     }
 
     /// Records a fired gesture and writes its FIRED (or STEP) line.
