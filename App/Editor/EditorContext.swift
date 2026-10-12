@@ -2,9 +2,11 @@ import ActionKit
 import AppKit
 import ConfigModel
 import ConfigStore
+import GestureEngine
 import MagicTouchRuntime
 import Observation
 import RuleEditing
+import SwiftUI
 import SystemIntegration
 
 /// What the sidebar shows (docs/07 §3).
@@ -15,6 +17,43 @@ enum SidebarItem: Hashable {
     case profile(UUID)
     /// The Zones screen (docs/07 §4).
     case zones
+    /// The Profiles screen (docs/07 §5).
+    case profiles
+    /// Settings (docs/07 §6).
+    case settings
+    /// Permissions (docs/07 §7), a pane of Settings.
+    case permissions
+}
+
+/// The panes of Settings (docs/07 §6, §7).
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, feedback, gestures, devices, systemGestures, permissions, advanced
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .general: "General"
+        case .feedback: "Feedback"
+        case .gestures: "Gestures"
+        case .devices: "Devices"
+        case .systemGestures: "System Gestures"
+        case .permissions: "Permissions"
+        case .advanced: "Advanced"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .feedback: "bell.badge"
+        case .gestures: "hand.draw"
+        case .devices: "rectangle.and.hand.point.up.left"
+        case .systemGestures: "macwindow.and.cursorarrow"
+        case .permissions: "lock.shield"
+        case .advanced: "wrench.and.screwdriver"
+        }
+    }
 }
 
 /// The rule editor window's state: the editing model plus what comes from the running app
@@ -40,13 +79,67 @@ final class EditorContext {
     /// The last "Run now" result per rule.
     var runResults: [UUID: String] = [:]
 
+    /// The profile selected on the Profiles screen.
+    var selectedProfileID: UUID?
+    /// The Settings pane shown.
+    var settingsPane: SettingsPane = .general
+    /// The frontmost app other than Magic Touch ("Active now" on the Profiles screen).
+    private(set) var otherApp: String?
+    /// The file being imported, waiting for the review sheet (docs/06 §5).
+    var pendingImport: PendingImport?
+    /// Shows the Gesture Cheat Sheet.
+    var showsCheatSheet = false
+
     @ObservationIgnored private var flashTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var conflictCache: (data: Data, conflicts: [Conflict])?
+    @ObservationIgnored private var activationObserver: (any NSObjectProtocol)?
 
     init(model: RuleEditorModel, runtime: MagicTouchRuntime?) {
         self.model = model
         self.runtime = runtime
         model.systemGestures = { [weak runtime] in runtime?.systemGestures ?? SystemGestureReader.read() }
+        followOtherApps()
+    }
+
+    /// Remembers the last app other than Magic Touch that became frontmost, so the Profiles
+    /// screen can say which profiles apply there while the editor itself is in front.
+    private func followOtherApps() {
+        let me = Bundle.main.bundleIdentifier
+        let current = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        otherApp = current == me ? nil : current
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bundleID = app?.bundleIdentifier
+            MainActor.assumeIsolated {
+                guard let bundleID, bundleID != me else { return }
+                self?.otherApp = bundleID
+            }
+        }
+    }
+
+    /// The profiles that apply to ``otherApp``, resolved like the engine does (docs/04 §8).
+    var profileActivity: ProfileActivity {
+        guard let config = snapshot?.config else { return ProfileActivity(app: otherApp, active: []) }
+        return CompiledRuleSet(config: config).profileActivity(frontmost: otherApp)
+    }
+
+    /// Shows the Profiles screen with `profileID` selected.
+    func showProfiles(selecting profileID: UUID?) {
+        sidebar = .profiles
+        if let profileID { selectedProfileID = profileID }
+    }
+
+    /// Shows Settings at `pane`.
+    func showSettings(_ pane: SettingsPane = .general) {
+        settingsPane = pane
+        sidebar = pane == .permissions ? .permissions : .settings
+    }
+
+    /// Adds a profile and selects it (File ▸ New Profile).
+    func addProfile() {
+        if let profile = model.createProfile() { showProfiles(selecting: profile.id) }
     }
 
     /// The current file, if it can be edited.
@@ -178,4 +271,34 @@ final class EditorContext {
 
     /// The profiles in file order (Default first).
     var profiles: [Profile] { snapshot?.config.profiles ?? [] }
+}
+
+extension EditorContext {
+    /// How many required permissions are missing (the sidebar badge): Accessibility.
+    var missingPermissions: Int {
+        guard let runtime else { return 0 }
+        return runtime.permissions.isAccessibilityGranted ? 0 : 1
+    }
+
+    /// The settings of the file (defaults when it can't be read).
+    var settings: ConfigModel.Settings { snapshot?.config.settings ?? ConfigModel.Settings() }
+
+    /// A binding to one setting that saves when it changes (docs/07 §6).
+    func setting<Value: Equatable>(
+        _ keyPath: WritableKeyPath<ConfigModel.Settings, Value>, _ actionName: String = "Change Setting"
+    )
+        -> Binding<Value>
+    {
+        Binding(
+            get: { self.settings[keyPath: keyPath] },
+            set: { value in
+                guard value != self.settings[keyPath: keyPath] else { return }
+                self.model.updateSettings(actionName) { $0[keyPath: keyPath] = value }
+            })
+    }
+}
+
+extension FocusedValues {
+    /// The editor of the focused main window, for the menu commands (docs/07 §9.2).
+    @Entry var editorContext: EditorContext?
 }

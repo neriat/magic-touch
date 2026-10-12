@@ -70,7 +70,7 @@ struct RuleFooter: View {
                 } label: {
                     Label("Test This Rule", systemImage: "play.circle")
                 }
-                .keyboardShortcut("t", modifiers: .command)
+                .help("Test This Rule (⌘T, Gestures menu)")
                 .disabled(context.testing.contains(rule.id))
                 .accessibilityIdentifier("testRule")
                 Button {

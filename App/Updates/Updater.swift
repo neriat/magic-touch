@@ -18,6 +18,13 @@ final class Updater {
     let isConfigured: Bool
     /// Whether Sparkle can start a check right now (false while one is running).
     private(set) var canCheckForUpdates = false
+    /// Whether Sparkle checks for updates on its own (Settings ▸ General; Sparkle's own default).
+    var checksAutomatically: Bool {
+        didSet {
+            guard checksAutomatically != oldValue else { return }
+            controller?.updater.automaticallyChecksForUpdates = checksAutomatically
+        }
+    }
 
     @ObservationIgnored private let controller: SPUStandardUpdaterController?
     @ObservationIgnored private var observation: AnyCancellable?
@@ -28,12 +35,14 @@ final class Updater {
         isConfigured = enabled && Self.isValidPublicKey(key)
         guard isConfigured else {
             controller = nil
+            checksAutomatically = false
             return
         }
         let controller = SPUStandardUpdaterController(
             startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
         self.controller = controller
         controller.startUpdater()
+        checksAutomatically = controller.updater.automaticallyChecksForUpdates
         observation = controller.updater.publisher(for: \.canCheckForUpdates)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] value in self?.canCheckForUpdates = value }

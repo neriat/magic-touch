@@ -2,9 +2,11 @@ import ActionKit
 import AppKit
 import ConfigModel
 import ConfigStore
+import KeyboardShortcuts
 import MagicTouchRuntime
 import Observation
 import RuleEditing
+import SwiftUI
 import SystemIntegration
 import TouchCore
 import TouchScript
@@ -29,8 +31,15 @@ final class AppCoordinator {
 
     /// Whether the app launches at login (approved or waiting for approval).
     var launchesAtLogin: Bool { loginItem == .enabled || loginItem == .requiresApproval }
+    /// Whether the onboarding window opens at launch (first launch, or `--uitest-onboarding`).
+    let showsOnboardingAtLaunch: Bool
+    /// Whether the main window opens at launch: when the menu-bar icon is hidden, launching the
+    /// app is the way back to it (docs/06 §2).
+    let showsWindowAtLaunch: Bool
+    /// Opens a window scene; captured from the first view that appears.
+    @ObservationIgnored var openWindowAction: OpenWindowAction?
 
-    @ObservationIgnored private let isUITest: Bool
+    @ObservationIgnored let isUITest: Bool
     @ObservationIgnored private let hud = HUDController()
     @ObservationIgnored private var flashTask: Task<Void, Never>?
     @ObservationIgnored private var lastStepHaptic = ContinuousClock.now - .seconds(1)
@@ -39,6 +48,10 @@ final class AppCoordinator {
     @ObservationIgnored private let requestsAccessibility: Bool
 
     private static let didPromptKey = "MTDidPromptAccessibility"
+    /// Set when the onboarding finished or was closed (docs/09 §1.1).
+    static let onboardingCompletedKey = "MTOnboardingCompleted"
+    /// Set on first launch (no config yet) until the onboarding is completed.
+    static let onboardingPendingKey = "MTOnboardingPending"
 
     /// Creates the coordinator. With `--uitest`, a fake touch source and a temporary config
     /// folder replace the hardware and the user's files.
@@ -65,11 +78,30 @@ final class AppCoordinator {
             runtime = MagicTouchRuntime(options: options)
         }
         editor = EditorContext(model: RuleEditorModel(store: runtime.config), runtime: runtime)
+        let configURL = runtime.options.configURL
+        if isUITest {
+            showsOnboardingAtLaunch = arguments.contains("--uitest-onboarding")
+        } else {
+            let defaults = UserDefaults.standard
+            if !FileManager.default.fileExists(atPath: configURL.path),
+                !defaults.bool(forKey: Self.onboardingCompletedKey)
+            {
+                defaults.set(true, forKey: Self.onboardingPendingKey)
+            }
+            showsOnboardingAtLaunch =
+                defaults.bool(forKey: Self.onboardingPendingKey) && !defaults.bool(forKey: Self.onboardingCompletedKey)
+        }
+        let settings = (try? Data(contentsOf: configURL)).flatMap { try? ConfigLoader.load(data: $0) }?.config.settings
+        showsWindowAtLaunch = !(settings?.showMenuBarIcon ?? true)
     }
 
     /// Starts the runtime and the first-launch flow.
     func start() {
         runtime.onEvent = { [weak self] event in self?.handle(event) }
+        KeyboardShortcuts.onKeyUp(for: .toggleMagicTouch) { [weak self] in
+            guard let self else { return }
+            self.runtime.setEnabled(!self.runtime.isEnabled)
+        }
         loginItem = isUITest ? .notRegistered : LoginItem.state
         if loginItem == .requiresApproval { watchApproval() }
         Task {
@@ -82,7 +114,10 @@ final class AppCoordinator {
     // MARK: Events
 
     private func handle(_ event: RuntimeEvent) {
-        if case .configLoaded = event { editor.model.refresh() }
+        if case .configLoaded = event {
+            editor.model.refresh()
+            WindowPolicy.setKeepsDockIcon(runtime.snapshot?.config.settings.showDockIcon ?? false)
+        }
         guard case .triggered(let record) = event else { return }
         editor.fired(record.ruleID)
         let settings = runtime.snapshot?.config.settings ?? .init()
@@ -144,7 +179,8 @@ final class AppCoordinator {
     // MARK: First launch (docs/09 §1.1)
 
     private func firstLaunch() {
-        guard !isUITest else { return }
+        // The onboarding window asks for Accessibility itself and replaces the notification.
+        guard !isUITest, !showsOnboardingAtLaunch else { return }
         let defaults = UserDefaults.standard
         let neverPrompted = !defaults.bool(forKey: Self.didPromptKey)
         if requestsAccessibility || (!runtime.permissions.isAccessibilityGranted && neverPrompted) {
@@ -176,6 +212,13 @@ final class AppCoordinator {
     /// Handles `magictouch://…` URLs (docs/09 §9): `toggle`, `pause?minutes=N`, `resume`,
     /// `reload`, `request-accessibility` and, in Debug builds only, `debug/simulate` (docs/13 §9).
     func open(_ url: URL) {
+        if url.isFileURL {
+            guard url.pathExtension.lowercased() == RuleTransfer.fileExtension else { return }
+            Log.app.info("Import \(url.path, privacy: .public)")
+            editor.beginImport(url)
+            openWindow("main")
+            return
+        }
         let command = URLCommand(url: url)
         Log.app.info("URL \(url.absoluteString, privacy: .public)")
         switch command {
