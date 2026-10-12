@@ -9,7 +9,7 @@
 
 Magic Touch is a menu-bar agent that reads your rules from a JSON config file and runs actions when you perform gestures. Edit the rules in the **rule editor** (menu bar ▸ **Edit Rules…**, ⌘,) or by hand in `config.json` — both at once if you like: the editor changes only the rules you touch and picks up your hand edits live. The `mtctl` command-line tool validates the config, simulates gestures, and explains why a gesture did or did not fire; the editor's **Test This Rule** does the same for one rule.
 
-> Status: **1.0** (headless core) plus the Phase 2 rule editor (G1, unreleased). Zone drawing and onboarding come next. The full spec is in [`docs/SPEC.md`](docs/SPEC.md); user docs are in [`site/`](site/getting-started.md).
+> Status: **1.0** (headless core) plus the Phase 2 rule editor (G1) and zone drawing tool (G2), unreleased. Onboarding comes next. The full spec is in [`docs/SPEC.md`](docs/SPEC.md); user docs are in [`site/`](site/getting-started.md).
 
 ## Install
 
