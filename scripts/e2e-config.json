@@ -56,6 +56,41 @@
       "name": "Left Half",
       "trigger": { "fingers": 3, "zone": "Right Edge", "gesture": { "type": "swipe", "direction": "left" } },
       "action": { "type": "window", "command": "leftHalf" }
+    },
+    {
+      "name": "Volume Strip",
+      "trigger": { "fingers": 2, "zone": "Right Edge", "gesture": { "type": "slide", "axis": "vertical" } },
+      "action": { "type": "adjust", "target": "volume" }
+    },
+    {
+      "name": "Zoom In",
+      "trigger": { "fingers": 2, "gesture": { "type": "pinch", "direction": "out" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+=" }
+    },
+    {
+      "name": "Zoom Out",
+      "trigger": { "fingers": 2, "gesture": { "type": "pinch", "direction": "in" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+-" }
+    },
+    {
+      "name": "Rotate Right",
+      "trigger": { "fingers": 2, "gesture": { "type": "rotate", "direction": "cw" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+]" }
+    },
+    {
+      "name": "Rotate Left",
+      "trigger": { "fingers": 2, "gesture": { "type": "rotate", "direction": "ccw" } },
+      "action": { "type": "keyShortcut", "keys": "cmd+[" }
+    },
+    {
+      "name": "Back",
+      "trigger": { "fingers": 2, "gesture": { "type": "tipTap", "side": "left" } },
+      "action": { "type": "mouseClick", "button": "back" }
+    },
+    {
+      "name": "Forward",
+      "trigger": { "fingers": 2, "gesture": { "type": "tipTap", "side": "right" } },
+      "action": { "type": "mouseClick", "button": "forward" }
     }
   ]
 }
