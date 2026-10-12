@@ -237,7 +237,12 @@ public final class ConfigStore {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "yyyyMMdd'T'HHmmss.SSS'Z'"
-        let name = "config-\(formatter.string(from: Date()))\(suffix.map { "-\($0)" } ?? "").json"
+        // Two backups in the same millisecond must not overwrite each other: move the stamp on.
+        var date = Date()
+        var name: String { "config-\(formatter.string(from: date))\(suffix.map { "-\($0)" } ?? "").json" }
+        while FileManager.default.fileExists(atPath: backupsDirectory.appending(path: name).path) {
+            date += 0.001
+        }
         try Self.atomicWrite(data, to: backupsDirectory.appending(path: name))
         for old in backups().dropFirst(Self.maxBackups) { try? FileManager.default.removeItem(at: old) }
     }

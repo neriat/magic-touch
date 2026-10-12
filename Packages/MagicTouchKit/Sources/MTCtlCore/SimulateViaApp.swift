@@ -4,7 +4,7 @@ import MagicTouchRuntime
 import TouchScript
 
 extension SimulateCommand {
-    /// `mtctl simulate … --via-app` (docs/13 §8): asks the running **Debug** app to play the
+    /// `mtctl simulate … --via-app` (docs/13 §9): asks the running **Debug** app to play the
     /// gesture through a second engine (dry run) whose claim its event tap honors, then follows
     /// the app's status file until the simulation finishes. Used by the e2e suppression case.
     enum ViaApp {
