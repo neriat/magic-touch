@@ -101,7 +101,7 @@ Prints a status report. Each line has a ✔/⚠/✘ status and a fix hint:
 
 `--fix` (also `make grant`) walks through the Accessibility grant as far as macOS allows ([09 §1.2](09-system-integration.md#12-stable-signing-for-development-important)): it shows the terminal's own prompt if the terminal lacks the grant; launches the app with `--request-accessibility` (or sends the running app `magictouch://request-accessibility`) so the app shows its system prompt and appears in the list; opens System Settings ▸ Privacy & Security ▸ Accessibility; reveals `Magic Touch.app` in Finder for dragging into the list; then polls the app's status file until it reports the grant (`--timeout`, default 3 minutes) and prints "✔ Accessibility granted". `--app PATH` picks the bundle (default: the running app, then the Debug build in the current checkout, then Launch Services). It never edits the TCC database or clicks in System Settings.
 
-`--export` writes the diagnostics bundle described in [09 §10](09-system-integration.md#10-privacy) (arrives in M5).
+`--export <path.zip|folder> [--include-scripts] [--log-hours 2]` (M5) writes the diagnostics bundle described in [09 §10](09-system-integration.md#10-privacy) and [09 §12](09-system-integration.md#12-implementation-notes-m5).
 
 ### `mtctl watch-events [--for 5s] [--all] [--swallow] [--json]`
 - Installs a session-level event tap and prints the events that Magic Touch posts, identified by the `MagicTouchMarker` in `eventSourceUserData`, one per line, such as `otherMouseDown button=2 click=1 [MTCH] swallowed` or `keyDown keyCode=13 flags=cmd [MTCH]`. It prints a `# watching …` line once the tap is live.
@@ -240,3 +240,22 @@ Recording captures raw frames, so engine bugs can be reproduced exactly and fixt
 - **Replay:** `mtctl replay out.mtrec` (§2) feeds a **separate engine instance**, built from the current config (or `--config`), with the clock driven by frame timestamps. It is a dry run unless `--execute` is given. `--speed` sets the pacing; the result does not depend on it.
 - **Fixtures:** to turn a recording into a test, copy it into `Packages/MagicTouchKit/Tests/Fixtures` with a `.config.json` and an `.expected.json`, which lists the gesture events produced with that config (`UPDATE_FIXTURES=1 swift test` regenerates it). See [11](11-testing-quality.md).
 - **Privacy:** recordings contain only touch geometry and bundle IDs. Say so when asking users to attach one to a bug report.
+
+## 11. Implementation notes (M5)
+
+- **Simulate** prints the frontmost app and the profiles it resolved (`frontmost com.apple.Safari, profiles: Safari, Default`; JSON `simulate` adds `frontmost`, `profiles` and `disabledBy`). `--via-app` passes `--frontmost` to the app (`&frontmost=` in the debug URL) and sends the URL to the running copy named in the status file (`process.bundlePath`), never to another installed copy. The app's debug simulation follows the app's switch, pause and suspensions, so a paused app fires nothing (`app: finished: 0 event(s)`, exit 3).
+- **Doctor** adds the pause end ("paused until …") and suspensions to the app line, and: "Profiles" (the frontmost app and its active profiles, from the app or resolved from the config), "Launch at login" (on, waiting for approval, off, unavailable), "Ignore after typing" (window and keyboard tap state), "Tap to click" and "Device watchdog" (restarts). `--json` adds `app.pausedUntil`, `app.loginItem`, `app.frontmost`, `app.profiles`, `app.disabledBy` and `app.suspended`.
+- **Doctor `--export`** writes `doctor.txt`, `doctor.json`, `system.txt`, `config.json` (scripts redacted), `status.json` (script output redacted), `magictouch.log`, `unified.log` and `README.txt` in one folder inside the zip; a folder argument gets `MagicTouch-Diagnostics-<date>.zip`. Example:
+  ```
+  $ mtctl doctor --quick --export ~/Desktop/MagicTouch-Diagnostics.zip
+  ✔ Wrote /Users/me/Desktop/MagicTouch-Diagnostics.zip
+    doctor.txt, doctor.json, system.txt, config.json, status.json, magictouch.log, unified.log, README.txt
+    AppleScript and shell sources are redacted (--include-scripts keeps them)
+  ```
+- **Status file** (all optional, so older files still read): `frontmost`, `profiles` (`{active, disabledBy}`), `loginItem`, `suspended` (`sleeping`, `userSwitched`, `screenLocked`), `typing` (`{ignoreAfterMs, tap}`), `tapToClick` and `watchdog` (`{restarts}`).
+- **e2e M5 cases** (27 in total; `scripts/e2e-config.json` gains the profiles "Safari" (`apps`) and "No Gestures" (`disableIn` `com.example.e2e-game`) and the rule "Safari Close Tab", the same trigger as "Close Tab"):
+  - `safari-profile`: `simulate "3-finger swipe down" --zone "Top Edge" --frontmost com.apple.Safari` fires "Safari Close Tab"; "Close Tab" is "replaced by an app-specific rule".
+  - `safari-profile-other`: the same with `--frontmost com.apple.TextEdit` fires "Close Tab"; "Safari Close Tab" is "profile Safari not active".
+  - `disable-in-apps`: `simulate "3-finger tap" --frontmost com.example.e2e-game` fires nothing (exit 3; "gestures disabled in com.example.e2e-game").
+  - `pause-url`: `open -g -a <running app> 'magictouch://pause?minutes=1'` → the status file shows `paused` and `pausedUntil`, and `simulate "3-finger tap" --via-app` fires nothing (exit 3); `magictouch://resume` → it fires again. The script restores the pause state (also from its exit trap).
+  - `safari-via-app`: `--via-app --frontmost com.apple.Safari` fires "Safari Close Tab" inside the app.

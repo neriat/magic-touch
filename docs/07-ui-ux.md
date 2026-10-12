@@ -15,6 +15,7 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
 
 ```
 ✓ Enabled                               ⌘E
+  Paused until 14:30                        (only while paused)
   Pause                                ▸  For 15 Minutes / For 1 Hour / Until Tomorrow / Resume
   Dry Run (log gestures, don't run actions)
 ──────────────
@@ -30,6 +31,7 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
   Show Log                             ⌘L   (opens magictouch.log in Console.app)
 ──────────────
   Launch at Login                           (checkmark; SMAppService)
+  Approve Launch at Login in System Settings…  (only while macOS waits for approval)
   Check for Updates…                        (disabled until Sparkle lands in M6)
   About Magic Touch
   Quit Magic Touch                     ⌘Q
@@ -39,7 +41,8 @@ In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window
 - "Recent" lists the last 5 triggers. Dry-run triggers are marked "(dry run)".
 - "Pause ▸ Until Tomorrow" pauses until midnight. "Resume" is shown only while paused.
 - Dry Run here is the menu's own switch (persisted); the config's `settings.globalDryRun` also applies.
-- The app handles `magictouch://request-accessibility` (shows the system prompt; used by `mtctl doctor --fix`) and `magictouch://reload`; Debug builds also handle `magictouch://debug/simulate` for the e2e suppression case ([13 §9](13-cli-and-verification.md#9-implementation-notes-m4)). The rest of the URL scheme arrives in M5.
+- The app handles the URL scheme of [09 §9](09-system-integration.md#9-single-instance-and-url-scheme): `toggle`, `pause?minutes=N`, `resume`, `reload` and `request-accessibility` (shows the system prompt; used by `mtctl doctor --fix`); Debug builds also handle `magictouch://debug/simulate` for the e2e cases ([13 §9](13-cli-and-verification.md#9-implementation-notes-m4)).
+- Launch at Login is checked while the login item is enabled or waiting for approval ([09 §12](09-system-integration.md#12-implementation-notes-m5)).
 - There is no window in v1.0.
 
 ### 0.3 HUD
