@@ -127,8 +127,11 @@ struct TriggerSection: View {
             get: { GestureKind(trigger.gesture) },
             set: { kind in
                 guard let kind, kind != GestureKind(trigger.gesture) else { return }
-                trigger.gesture = kind.gesture(from: trigger.gesture)
-                if trigger.fingers < kind.minimumFingers { trigger.fingers = kind.minimumFingers }
+                // One change, so the rule is saved once and never in between.
+                var updated = trigger
+                updated.gesture = kind.gesture(from: trigger.gesture)
+                if updated.fingers < kind.minimumFingers { updated.fingers = kind.minimumFingers }
+                trigger = updated
             })
     }
 }

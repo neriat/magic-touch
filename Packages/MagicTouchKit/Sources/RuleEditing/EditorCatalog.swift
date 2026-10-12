@@ -189,7 +189,7 @@ public enum ActionKind: String, CaseIterable, Identifiable, Sendable {
         case .openApp: .openApp(bundleID: "com.apple.Terminal", toggle: false)
         case .openURL: .openURL(url: URL(string: "https://www.apple.com") ?? URL(fileURLWithPath: "/"))
         case .openFile: .openFile(path: "~/Downloads", withAppBundleID: nil)
-        case .shortcut: .shortcut(name: "")
+        case .shortcut: .shortcut(name: "My Shortcut")
         case .appleScript: .appleScript(source: "display notification \"Hello from Magic Touch\"")
         case .shell: .shell(command: "say hello", shell: "/bin/zsh", timeoutSec: 10)
         case .window: .window(command: .leftHalf)
