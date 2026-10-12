@@ -9,8 +9,12 @@
 
 v1.0 is a **headless gesture engine**: a menu-bar agent that reads your rules from a JSON config file and runs actions when you perform gestures. The `mtctl` command-line tool validates the config, simulates gestures, and explains why a gesture did or did not fire. A graphical rule editor comes later.
 
-> Status: **early development**. Touch input works; the gesture engine is in progress. The full spec is in [`docs/SPEC.md`](docs/SPEC.md).
-> To build from source, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+> Status: **1.0** (headless). The full spec is in [`docs/SPEC.md`](docs/SPEC.md); user docs are in [`site/`](site/getting-started.md).
+
+## Install
+
+- From a release: download `MagicTouch-X.Y.Z.dmg` from GitHub Releases, or `brew install --cask neriat/tap/magic-touch` (once releases are published; see [docs/10 §10](docs/10-build-release.md#10-one-time-setup-for-real-releases)).
+- From source: `make bootstrap && make dev-cert && make install`. This builds a Release copy signed with a local identity (so the Accessibility grant survives reinstalls), installs it to `/Applications` and `mtctl` to `~/.local/bin`, then runs `mtctl doctor`. More in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Requirements: macOS 26 or later on an Apple silicon Mac. Distributed outside the Mac App Store, because it uses the private MultitouchSupport framework.
 

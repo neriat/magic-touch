@@ -26,6 +26,7 @@ You are implementing **Magic Touch**, a macOS 26+ menu-bar app for custom trackp
 - `make dev-cert` creates the local signing identity once; `make grant` walks through the app's Accessibility grant.
 - `make e2e` runs `scripts/e2e.sh` (local only; needs Accessibility for the terminal).
 - From M3: `mtctl validate | simulate | replay | run-action | listen | doctor | watch-events` and `scripts/e2e.sh`.
+- From M6: `make install` (Release build into `/Applications`, `mtctl` into `~/.local/bin`; `INSTALL_CONFIG=Debug` for the `--via-app` e2e cases), `make dmg` (unsigned without Developer ID), `make bench` (performance budgets), `make docs` (user docs site). Release setup: `docs/10-build-release.md` §10.
 
 ## Conventions
 - Swift 6 language mode with strict concurrency, and zero warnings.
