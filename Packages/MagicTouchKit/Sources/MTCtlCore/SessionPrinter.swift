@@ -9,7 +9,10 @@ final class SessionPrinter {
     let json: Bool
     let executing: Bool
     let zones: () -> [Zone]
+    /// Actions run (or dry-run): discrete firings plus continuous steps.
     private(set) var fired = 0
+    private var firedRules: Set<String> = []
+    private var steps = 0
     private var sessionNumbers: [UUID: Int] = [:]
     private var sessionStarts: [UUID: Double] = [:]
     private var snapshots: [UUID: EngineSnapshot] = [:]
@@ -43,10 +46,13 @@ final class SessionPrinter {
                 Console.json(object)
             } else {
                 let when = at.map { " at \($0)ms" } ?? ""
-                print(
-                    "  ✔ \(pad(event.ruleName)) RECOGNIZED\(when)"
-                        + (event.kind == .discrete ? "" : " (\(event.summary))")
-                )
+                switch event.kind {
+                case .discrete: print("  ✔ \(pad(event.ruleName)) RECOGNIZED\(when)")
+                case .continuousBegan: print("  ✔ \(pad(event.ruleName)) BEGAN\(when)")
+                case .continuousStep(let step):
+                    print("  ↕ \(pad(event.ruleName)) step \(step > 0 ? "+" : "")\(step)\(when)")
+                case .continuousEnded: print("  ✔ \(pad(event.ruleName)) ENDED\(when)")
+                }
             }
         case .diagnostic(let diagnostic):
             handle(diagnostic)
@@ -110,6 +116,8 @@ final class SessionPrinter {
 
     private func printAction(_ record: TriggerRecord) {
         fired += 1
+        firedRules.insert(record.ruleName)
+        if record.kind != "discrete" { steps += 1 }
         if json {
             var object: [String: Any] = [
                 "event": "action", "rule": record.ruleName, "action": record.action, "result": record.result,
@@ -130,11 +138,16 @@ final class SessionPrinter {
     /// Prints the summary line.
     func printSummary() {
         if json {
-            Console.json(["event": "summary", "fired": fired, "executed": executing, "sessions": count])
+            Console.json([
+                "event": "summary", "fired": fired, "rules": firedRules.count, "steps": steps, "executed": executing,
+                "sessions": count,
+            ])
         } else if fired == 0 {
             print("✘ no rule fired (\(count) session\(count == 1 ? "" : "s"))")
         } else {
-            print("✔ \(fired) rule\(fired == 1 ? "" : "s") fired\(executing ? "" : " (dry run)")")
+            let rules = firedRules.count
+            let stepText = steps > 0 ? ", \(steps) step\(steps == 1 ? "" : "s")" : ""
+            print("✔ \(rules) rule\(rules == 1 ? "" : "s") fired\(stepText)\(executing ? "" : " (dry run)")")
         }
     }
 

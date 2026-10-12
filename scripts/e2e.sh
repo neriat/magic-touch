@@ -10,6 +10,9 @@
 #     is closed again by sending the same notification.
 #   - Spaces: next, then previous.
 #   - The volume, apps the script launched and marker files are restored or removed at the end.
+#   - The suppression case (M4) needs the Debug app running (make run): it plays a claimed session
+#     through the app with `simulate --via-app` and posts 1-pixel test scrolls that carry a test
+#     marker; the swallowing probe drops any that get past the app's event tap.
 #
 # Usage: make e2e   (or MTCTL=path/to/mtctl scripts/e2e.sh)
 set -uo pipefail
@@ -248,6 +251,152 @@ if [[ $NEG_STATUS == 3 ]] && grep -q '"code":"movedTooMuch"' "$MT_E2E_DIR/negati
   pass no-fire "3-finger swipe up → Middle Click failed: movedTooMuch, exit 3"
 else
   fail no-fire "exit $NEG_STATUS"
+fi
+
+# ------------------------------------------------------------------------------- M4 cases
+
+# 13–14. Volume Strip: a 2-finger slide in Right Edge steps the volume (6 steps for 25% on a
+# 16:10 pad; one step is 1/16 = 6.25%).
+osascript -e 'set volume output volume 50' -e 'set volume output muted false'
+simulate volume-strip-up "2-finger slide up 25%" --zone "Right Edge"
+sleep 0.5
+VOLUME_AFTER=$(osascript -e 'output volume of (get volume settings)')
+STEPS=$(grep -c '"event":"action"' "$SIM_OUT")
+if action_ok && [[ "$(action_rule)" == "Volume Strip" && $STEPS == 6 && $VOLUME_AFTER -ge 80 && $VOLUME_AFTER -le 95 ]]; then
+  pass volume-strip-up "2-finger slide up 25% @Right Edge → $STEPS steps, output volume 50 → $VOLUME_AFTER"
+else
+  fail volume-strip-up "steps=$STEPS volume 50 → $VOLUME_AFTER; $(action_line)"
+fi
+osascript -e 'set volume output volume 50'
+simulate volume-strip-down "2-finger slide down 25%" --zone "Right Edge"
+sleep 0.5
+VOLUME_AFTER=$(osascript -e 'output volume of (get volume settings)')
+STEPS=$(grep -c '"event":"action"' "$SIM_OUT")
+if action_ok && [[ "$(action_rule)" == "Volume Strip" && $STEPS == 6 && $VOLUME_AFTER -ge 5 && $VOLUME_AFTER -le 20 ]]; then
+  pass volume-strip-down "2-finger slide down 25% @Right Edge → $STEPS steps, output volume 50 → $VOLUME_AFTER"
+else
+  fail volume-strip-down "steps=$STEPS volume 50 → $VOLUME_AFTER; $(action_line)"
+fi
+osascript -e "set volume output volume $VOLUME_BEFORE"
+
+# 15–18. Pinch in/out and rotate cw/ccw → their shortcuts (swallowed).
+# key_case NAME GESTURE RULE KEYCODE: one simulate under the live probe, checked by rule and key.
+key_case() {
+  local name=$1 gesture=$2 rule=$3 code=$4
+  simulate "$name" "$gesture"
+  local ok=0 rule_seen
+  rule_seen=$(action_rule)
+  action_ok && [[ "$rule_seen" == "$rule" ]] && ok=1
+  KEY_RESULTS+=("$name|$ok|$rule_seen|$code|$gesture")
+}
+KEY_RESULTS=()
+if start_probe --swallow; then
+  key_case pinch-in "2-finger pinch in" "Zoom Out" 27
+  key_case pinch-out "2-finger pinch out" "Zoom In" 24
+  key_case rotate-cw "2-finger rotate cw 45" "Rotate Right" 30
+  key_case rotate-ccw "2-finger rotate ccw 45" "Rotate Left" 33
+  stop_probe
+  for item in "${KEY_RESULTS[@]}"; do
+    IFS='|' read -r name ok rule code gesture <<<"$item"
+    if [[ $ok == 1 ]] && probe_events | grep -q "keyDown keyCode=$code flags=cmd"; then
+      pass "$name" "$gesture → \"$rule\" → $(probe_events | grep "keyDown keyCode=$code" | head -1)"
+    else
+      fail "$name" "rule=$rule events=[$(probe_events | tr '\n' ',')]"
+    fi
+  done
+else
+  stop_probe
+  for name in pinch-in pinch-out rotate-cw rotate-ccw; do fail "$name" "watch-events probe did not start"; done
+fi
+
+# 19–20. Tip-tap left/right → mouse back (button 3) / forward (button 4), swallowed.
+if start_probe --swallow; then
+  simulate tip-tap-left "tip-tap left"
+  LEFT_RULE=$(action_rule); LEFT_OK=0; action_ok && LEFT_OK=1
+  simulate tip-tap-right "tip-tap right"
+  RIGHT_RULE=$(action_rule); RIGHT_OK=0; action_ok && RIGHT_OK=1
+  stop_probe
+  if [[ $LEFT_OK == 1 && "$LEFT_RULE" == "Back" ]] && probe_events | grep -q 'otherMouseDown button=3'; then
+    pass tip-tap-left "tip-tap left → \"Back\" → $(probe_events | grep 'otherMouseDown button=3' | head -1)"
+  else
+    fail tip-tap-left "rule=$LEFT_RULE events=[$(probe_events | tr '\n' ',')]"
+  fi
+  if [[ $RIGHT_OK == 1 && "$RIGHT_RULE" == "Forward" ]] && probe_events | grep -q 'otherMouseDown button=4'; then
+    pass tip-tap-right "tip-tap right → \"Forward\" → $(probe_events | grep 'otherMouseDown button=4' | head -1)"
+  else
+    fail tip-tap-right "rule=$RIGHT_RULE events=[$(probe_events | tr '\n' ',')]"
+  fi
+else
+  stop_probe; fail tip-tap-left "watch-events probe did not start"; fail tip-tap-right "probe did not start"
+fi
+
+# 21. Conflicts: mtctl validate reports every docs/04 §9 scenario (exit 2: there are errors).
+"$MTCTL" validate scripts/e2e-conflicts.json >"$MT_E2E_DIR/conflicts.txt" 2>&1
+CONFLICT_STATUS=$?
+FOUR_VERT=$(defaults read com.apple.AppleMultitouchTrackpad TrackpadFourFingerVertSwipeGesture 2>/dev/null || echo 2)
+MISSING=()
+grep -q '✘ rules\[1\] "Tap B": same trigger as "Tap A"' "$MT_E2E_DIR/conflicts.txt" || MISSING+=(identical)
+grep -q '⚠ rules\[3\] "Strip Slide": competes with "Strip Swipe"' "$MT_E2E_DIR/conflicts.txt" || MISSING+=(overlap)
+grep -q 'ℹ rules\[4\] "Corner Tap": waits' "$MT_E2E_DIR/conflicts.txt" || MISSING+=(tap-pair)
+grep -q '⚠ rules\[7\] "Pad Swipe": a 2-finger swipe on the Whole Pad' "$MT_E2E_DIR/conflicts.txt" || MISSING+=(two-finger)
+grep -q '✘ rules\[8\] "Pad Hold": a 1-finger' "$MT_E2E_DIR/conflicts.txt" || MISSING+=(one-finger)
+if [[ $FOUR_VERT == 2 ]]; then
+  grep -q '⚠ rules\[6\] "Four Up": duplicates built-in' "$MT_E2E_DIR/conflicts.txt" || MISSING+=(built-in)
+fi
+if [[ $CONFLICT_STATUS == 2 && ${#MISSING[@]} == 0 ]]; then
+  pass conflicts "validate e2e-conflicts.json → $(tail -1 "$MT_E2E_DIR/conflicts.txt")"
+else
+  fail conflicts "exit $CONFLICT_STATUS, missing: ${MISSING[*]}"
+fi
+
+# 22. Suppression: while the running app holds a claim (a simulated Volume Strip session played
+# through the app's engine with --via-app, dry run), test scroll events are swallowed by the
+# app's event tap; after the claim clears they pass again. Every test scroll carries the test
+# marker and a watch-events --swallow probe drops whatever gets past the app, so none reaches
+# an app (and each is a 1-pixel scroll anyway).
+STATUS_FILE="$HOME/Library/Application Support/MagicTouch/status.json"
+status_field() { jq -r "$1" "$STATUS_FILE" 2>/dev/null; }
+if ! "$MTCTL" probe running com.magictouch.app >/dev/null || [[ "$(status_field '.eventTap.state')" != running* ]]; then
+  fail suppression "the Magic Touch app is not running with its event tap (make run): $(status_field '.eventTap.state')"
+else
+  SCROLL_BEFORE=$(status_field '.suppression.scroll // 0')
+  LEAKED_BEFORE=$(status_field '.suppression.leaked')
+  # Phase 1: during the claim.
+  if start_probe --swallow; then
+    "$MTCTL" simulate "2-finger slide up 10%" --zone "Right Edge" --hold 2500ms --config "$CONFIG" --via-app \
+      >"$MT_E2E_DIR/via-app.txt" 2>&1 &
+    SIM_PID=$!
+    CLAIMED=0
+    for _ in $(seq 1 60); do
+      [[ "$(status_field '.eventTap.debugSimulation')" == claimed ]] && CLAIMED=1 && break
+      sleep 0.1
+    done
+    [[ $CLAIMED == 1 ]] && "$MTCTL" probe scroll --count 5 --dy 1 >/dev/null
+    wait "$SIM_PID"
+    SIM_STATUS=$?
+    stop_probe
+    PHASE1_SEEN=$(probe_events | grep -c 'scrollWheel.*\[TEST\]')
+  else
+    stop_probe; CLAIMED=0; SIM_STATUS=1; PHASE1_SEEN=-1
+  fi
+  # Phase 2: the claim cleared.
+  if start_probe --swallow; then
+    "$MTCTL" probe scroll --count 5 --dy 2 >/dev/null
+    stop_probe
+    PHASE2_SEEN=$(probe_events | grep -c 'scrollWheel.*\[TEST\]')
+  else
+    stop_probe; PHASE2_SEEN=-1
+  fi
+  sleep 1.5  # the status file is written at most once a second
+  SCROLL_AFTER=$(status_field '.suppression.scroll // 0')
+  LEAKED_AFTER=$(status_field '.suppression.leaked')
+  SWALLOWED=$((SCROLL_AFTER - SCROLL_BEFORE))
+  if [[ $CLAIMED == 1 && $SIM_STATUS == 0 && $PHASE1_SEEN == 0 && $SWALLOWED -ge 5 && $PHASE2_SEEN == 5 \
+    && "$LEAKED_AFTER" == "$LEAKED_BEFORE" ]]; then
+    pass suppression "claimed (via app): app tap swallowed $SWALLOWED/5 test scrolls (probe saw 0); after clear probe saw $PHASE2_SEEN/5; leaked $LEAKED_BEFORE → $LEAKED_AFTER"
+  else
+    fail suppression "claimed=$CLAIMED sim=$SIM_STATUS phase1 seen=$PHASE1_SEEN swallowed=$SWALLOWED phase2 seen=$PHASE2_SEEN leaked $LEAKED_BEFORE → $LEAKED_AFTER; $(tr '\n' ' ' <"$MT_E2E_DIR/via-app.txt")"
+  fi
 fi
 
 echo
