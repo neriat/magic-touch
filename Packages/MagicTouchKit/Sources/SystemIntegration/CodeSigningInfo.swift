@@ -50,9 +50,10 @@ public enum LoginItem {
         case enabled
         /// Registered, but the user must approve it in System Settings ▸ General ▸ Login Items.
         case requiresApproval
-        /// Not registered.
+        /// Not registered: Launch at Login is off.
         case notRegistered
-        /// The system can't find the app (for example a build in an unusual location).
+        /// Genuinely unavailable: the app runs from a disk image or an App Translocation copy,
+        /// which macOS can't register as a login item.
         case notFound
 
         /// A phrase for the menu, the log and `mtctl doctor`.
@@ -61,19 +62,37 @@ public enum LoginItem {
             case .enabled: "on"
             case .requiresApproval: "waiting for approval in System Settings ▸ General ▸ Login Items"
             case .notRegistered: "off"
-            case .notFound: "unavailable (the system can't find this copy of the app)"
+            case .notFound: "unavailable (the app runs from a disk image or a translocated copy)"
             }
         }
     }
 
     /// The current state of the running app's login item.
     @MainActor public static var state: State {
-        switch SMAppService.mainApp.status {
-        case .enabled: .enabled
-        case .requiresApproval: .requiresApproval
-        case .notFound: .notFound
-        default: .notRegistered
+        resolve(SMAppService.mainApp.status, bundleURL: Bundle.main.bundleURL)
+    }
+
+    /// Maps an `SMAppService.Status` to a ``State``.
+    ///
+    /// `SMAppService.mainApp` reports `.notFound` for an app that was simply never registered
+    /// (Background Task Management has no record of it yet), so `.notFound` means "off" unless
+    /// the bundle sits where macOS can't register it: a read-only volume (the mounted DMG) or an
+    /// App Translocation copy. `isReadOnlyVolume` overrides the volume lookup (for tests).
+    public static func resolve(_ status: SMAppService.Status, bundleURL: URL, isReadOnlyVolume: Bool? = nil) -> State {
+        switch status {
+        case .enabled: return .enabled
+        case .requiresApproval: return .requiresApproval
+        case .notFound:
+            return isUnregistrable(bundleURL, isReadOnlyVolume: isReadOnlyVolume) ? .notFound : .notRegistered
+        default: return .notRegistered
         }
+    }
+
+    /// Whether macOS can't register the bundle at `url` as a login item.
+    static func isUnregistrable(_ url: URL, isReadOnlyVolume: Bool?) -> Bool {
+        if url.path.contains("/AppTranslocation/") { return true }
+        if let isReadOnlyVolume { return isReadOnlyVolume }
+        return (try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? false
     }
 
     /// Whether the app is registered to launch at login (approved or waiting for approval).
