@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-10-12
+
+### Fixed
+- **A trackpad could lose all system gestures** (Mission Control, Spaces, pinch zoom…) while
+  pointing and scrolling kept working, until a restart. Magic Touch, `mtctl` and the tests called
+  `MTDeviceStop` on the shared trackpad whenever they stopped listening (quit, sleep, hot-plug,
+  watchdog, the end of every `mtctl dump`/`listen`/`doctor` run). Now nothing ever stops a device:
+  stopping listening only unregisters the frame callback, `MTDeviceStart` runs at most once per
+  device per process, the device object is held for the life of the process, and sleep/wake,
+  screen unlock, user switching, hot-plug and the watchdog re-register callbacks instead of
+  stopping and starting devices (docs/03 §5.1). If a trackpad already lost its gestures, restart
+  the Mac (or sleep and wake it).
+
+### Added
+- `mtctl doctor` explains the symptom and the cure ("System trackpad gestures").
+- `mtctl dump --legacy-stop` (Debug builds only, DANGEROUS): reproduces the old start/stop
+  behaviour to confirm the root cause deliberately.
+
 ## [1.0.0] - 2026-10-12
 
 The first release: a headless menu-bar agent driven by `config.json` and checked with `mtctl`.
