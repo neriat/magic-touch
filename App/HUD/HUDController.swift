@@ -135,7 +135,7 @@ struct HUDView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: record.ok || record.dryRun ? "hand.point.up.left.fill" : "exclamationmark.triangle.fill")
+            Image(symbol: record.ok || record.dryRun ? "mt.hand.fired" : "exclamationmark.triangle.fill")
                 .font(.system(size: iconSize))
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.ruleName + (record.dryRun ? " " + String(localized: "(dry run)") : ""))

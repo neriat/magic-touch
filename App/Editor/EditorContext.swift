@@ -47,8 +47,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .feedback: "bell.badge"
-        case .gestures: "hand.draw"
-        case .devices: "rectangle.and.hand.point.up.left"
+        case .gestures: "mt.hand.fired"
+        case .devices: "mt.hand.trackpad"
         case .systemGestures: "macwindow.and.cursorarrow"
         case .permissions: "lock.shield"
         case .advanced: "wrench.and.screwdriver"

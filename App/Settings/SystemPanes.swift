@@ -47,7 +47,7 @@ private struct DeviceRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: device.isBuiltIn ? "laptopcomputer" : "rectangle.and.hand.point.up.left")
+            Image(symbol: device.isBuiltIn ? "laptopcomputer" : "mt.hand.trackpad")
                 .frame(width: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

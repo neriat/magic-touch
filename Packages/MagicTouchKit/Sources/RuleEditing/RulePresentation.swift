@@ -41,11 +41,12 @@ public enum RulePresentation {
         }
     }
 
-    /// The gesture's SF Symbol (docs/07 §2).
+    /// The gesture's icon (docs/07 §2): an SF Symbol, or for the hand gestures one of the app's own
+    /// `mt.hand…` custom symbols (docs/07 §0.1); the app draws every hand itself.
     public static func symbol(_ gesture: Gesture) -> String {  // swiftlint:disable:this cyclomatic_complexity
         switch gesture {
-        case .tap, .doubleTap: "hand.tap"
-        case .longPress: "hand.point.up.left.and.text"
+        case .tap, .doubleTap: "mt.hand.fired"
+        case .longPress: "mt.hand.hold"
         case .swipe(let direction):
             switch direction {
             case .up: "arrow.up"
@@ -61,7 +62,7 @@ public enum RulePresentation {
         case .slide: "slider.vertical.3"
         case .pinch: "arrow.down.right.and.arrow.up.left"
         case .rotate: "arrow.trianglehead.2.clockwise.rotate.90"
-        case .tipTap: "hand.point.up.braille"
+        case .tipTap: "mt.hand.tiptap"
         case .unsupported: "questionmark.circle"
         }
     }

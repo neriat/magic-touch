@@ -67,7 +67,7 @@ struct TriggerSection: View {
                 ForEach(GestureKind.Family.allCases) { family in
                     Section(family.rawValue) {
                         ForEach(family.kinds) { kind in
-                            Label(kind.title, systemImage: RulePresentation.symbol(kind.gesture(from: .tap)))
+                            Label(kind.title, symbol: RulePresentation.symbol(kind.gesture(from: .tap)))
                                 .tag(Optional(kind))
                         }
                     }
@@ -229,7 +229,7 @@ struct DirectionCompass: View {
                                 Button {
                                     direction = value
                                 } label: {
-                                    Image(systemName: RulePresentation.symbol(.swipe(direction: value)))
+                                    Image(symbol: RulePresentation.symbol(.swipe(direction: value)))
                                         .frame(width: 22, height: 22)
                                 }
                                 .buttonStyle(.bordered)
@@ -241,7 +241,7 @@ struct DirectionCompass: View {
                                 .accessibilityLabel(Text(RulePresentation.title(value.rawValue)))
                                 .accessibilityAddTraits(direction == value ? .isSelected : [])
                             } else {
-                                Image(systemName: "hand.point.up.left")
+                                Image("mt.hand")
                                     .frame(width: 22, height: 22)
                                     .foregroundStyle(.secondary)
                                     .accessibilityHidden(true)

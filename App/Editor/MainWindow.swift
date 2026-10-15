@@ -73,7 +73,8 @@ struct MainToolbar: ToolbarContent {
         @Bindable var context = context
         ToolbarItemGroup(placement: .navigation) {
             Toggle(isOn: $context.isEnabled) {
-                Label("Enabled", systemImage: context.isEnabled ? "hand.point.up.left" : "hand.raised.slash")
+                // The menu-bar hand (docs/07 §0.1), so the switch and the status item look the same
+                Label("Enabled", image: context.isEnabled ? "MenuBarIdle" : "MenuBarPaused")
             }
             .toggleStyle(.button)
             .help("Turn Magic Touch on or off")
@@ -144,7 +145,7 @@ struct SidebarView: View {
         @Bindable var context = context
         List(selection: $context.sidebar) {
             Section("Library") {
-                Label("Rules", systemImage: "hand.point.up.left")
+                Label("Rules", image: "mt.hand")
                     .badge(context.snapshot?.entries.count ?? 0)
                     .tag(SidebarItem.allRules)
                 Label("Zones", systemImage: "rectangle.split.3x1")
@@ -217,7 +218,7 @@ struct DetailView: View {
             InvalidRuleView(entry: entry)
         } else {
             ContentUnavailableView(
-                "No Rule Selected", systemImage: "hand.point.up.left",
+                "No Rule Selected", image: "mt.hand",
                 description: Text("Select a rule to edit it, or press ⌘N for a new one."))
         }
     }

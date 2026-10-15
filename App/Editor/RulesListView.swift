@@ -214,7 +214,7 @@ struct EmptyRulesView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("No rules yet", systemImage: "rectangle.and.hand.point.up.left")
+            Label("No rules yet", image: "mt.hand.trackpad")
         } description: {
             Text("Add the Starter Pack, or make your own rule.")
         } actions: {

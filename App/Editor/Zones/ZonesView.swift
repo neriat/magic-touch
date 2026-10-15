@@ -305,7 +305,7 @@ struct DeleteZoneSheet: View {
             } else {
                 Text("These rules use it:")
                 ForEach(users) { entry in
-                    Label(entry.name, systemImage: "hand.point.up.left")
+                    Label(entry.name, image: "mt.hand")
                 }
                 Picker("Move them to", selection: $target) {
                     Text("Whole Pad").tag(UUID?.none)

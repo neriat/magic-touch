@@ -11,7 +11,7 @@ struct WelcomePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            PageTitle(step: .welcome, symbol: "hand.point.up.left")
+            PageTitle(step: .welcome, symbol: "mt.hand")
             Text(
                 "Magic Touch lets you add your own trackpad gestures: tap with three fingers for a middle click, "
                     + "slide two fingers along the right edge for volume, swipe in a corner to open an app.")
@@ -135,7 +135,7 @@ struct StarterPackPage: View {
                 Toggle(isOn: $choice.isChecked) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
-                            Image(systemName: RulePresentation.symbol(choice.rule.trigger.gesture))
+                            Image(symbol: RulePresentation.symbol(choice.rule.trigger.gesture))
                                 .frame(width: 18)
                                 .accessibilityHidden(true)
                             Text(choice.rule.name)
@@ -178,7 +178,7 @@ struct DonePage: View {
                 .foregroundStyle(.green)
                 .accessibilityIdentifier("onboardingFired")
             } else {
-                Label("Waiting for a gesture…", systemImage: "hand.tap")
+                Label("Waiting for a gesture…", image: "mt.hand.fired")
                     .foregroundStyle(.secondary)
             }
             Text(
@@ -197,7 +197,7 @@ private struct PageTitle: View {
     let symbol: String
 
     var body: some View {
-        Label(step.title, systemImage: symbol)
+        Label(step.title, symbol: symbol)
             .font(.largeTitle.weight(.semibold))
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("onboardingTitle")
