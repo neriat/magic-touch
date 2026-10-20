@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **App icon and menu-bar hand.** Magic Touch has its own icon: a pointing hand with two tap arcs, in light, dark and tinted variants (`AppIcon.icon`). The menu bar uses the same hand instead of SF Symbols: an outline while idle, filled with the arcs for half a second when a gesture fires, and dimmed while paused. Every other hand in the app (sidebar, HUD, onboarding, gesture icons, trackpads) is now the app's own drawing too, as custom symbols that scale with text.
+
 ### Fixed
 - **Release workflow.** A retried asset upload no longer fails the release ("already exists"): the release is created once, assets are uploaded with `--clobber` and retried, then checked. Re-running the job for a tag updates its release.
 

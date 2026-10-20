@@ -36,6 +36,7 @@ magic-touch/
 ├── site/                           # user docs site source (scripts/build-docs.py → gh-pages)
 ├── Casks/magic-touch.rb            # Homebrew cask template (the tap holds the published copy)
 ├── Config/ (Base.xcconfig, Signing.xcconfig.template, ExportOptions.plist, Package.resolved)
+├── brand/scripts/build_icons.py    # generates the menu-bar template images and the app icon layer (docs/07 §0.1)
 ├── scripts/ (release.sh, make-dmg.sh, notarize.sh, update-cask.sh, bump-version.sh, install.sh,
 │             build-docs.py, dmg/background.tiff, dev-cert.sh, e2e.sh)
 └── .github/

@@ -48,6 +48,7 @@ targets:
       base:
         PRODUCT_NAME: Magic Touch
         PRODUCT_MODULE_NAME: MagicTouch
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon # App/Resources/AppIcon.icon (docs/07 § App icon)
         PRODUCT_BUNDLE_IDENTIFIER: com.magictouch.app
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO

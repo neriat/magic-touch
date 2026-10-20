@@ -21,7 +21,7 @@ struct CheatSheetView: View {
             .overlay {
                 if groups.isEmpty {
                     ContentUnavailableView(
-                        "No Gestures On", systemImage: "hand.raised.slash",
+                        "No Gestures On", image: "mt.hand",
                         description: Text("Turn on a rule to see it here."))
                 }
             }

@@ -72,10 +72,10 @@ struct MenuBarIcon: View {
     var body: some View {
         let runtime = coordinator.runtime
         let active = runtime.isEnabled && !runtime.isPaused
-        let symbol =
-            coordinator.isFlashing ? "hand.point.up.left.fill" : (active ? "hand.point.up.left" : "hand.raised.slash")
+        // Template images from Assets.xcassets, built by brand/scripts/build_icons.py
+        let image = coordinator.isFlashing ? "MenuBarFired" : (active ? "MenuBarIdle" : "MenuBarPaused")
         HStack(spacing: 1) {
-            Image(systemName: symbol)
+            Image(image)
             if !runtime.issues.isEmpty {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 7))

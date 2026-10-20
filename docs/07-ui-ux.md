@@ -7,9 +7,13 @@
 In v1.0 the app is a menu-bar agent (`LSUIElement = YES`). It has no main window. The config file is the interface for defining rules, and the menu bar gives control and visibility.
 
 ### 0.1 Menu bar icon
-- A template SF Symbol: `hand.point.up.left` when enabled, and `hand.raised.slash` when paused or disabled.
+- Magic Touch's own hand: a pointing hand drawn for this app (not an SF Symbol: Apple's licence doesn't allow SF Symbols as an app's mark). It ships as three template images in `Assets.xcassets`, each 18 pt on a 24-unit grid with a 1.8 stroke:
+  - `MenuBarIdle`: the hand as an outline, when enabled.
+  - `MenuBarFired`: for 0.5 s after a rule fires, the hand fills and two short arcs flash at the fingertip. The border opens on both sides of the pointing finger (a 1.8 gap next to the fist and where the thumb tucks in), so the filled shape still reads as a hand at 16 px instead of a blot. This is a lightweight "it fired" signal even with the HUD off. It respects Reduce Motion.
+  - `MenuBarPaused`: the idle hand at 45% opacity, when paused or disabled. It stays the same hand rather than switching to a different symbol; a slash through this hand cut the pointing finger and stopped it reading.
 - A small ⚠︎ badge when `activity.issues` is not empty.
-- For 0.5 s after a rule fires, the icon briefly switches to `hand.point.up.left.fill`. This is a lightweight "it fired" signal even with the HUD off. It respects Reduce Motion.
+- The same hand is used everywhere else in the UI, never an SF Symbols hand: the custom symbols `mt.hand` (outline: the Rules sidebar, empty states, onboarding), `mt.hand.fired` (the HUD, the Gestures settings pane, "Waiting for a gesture…"), `mt.hand.hold` and `mt.hand.tiptap` (gesture glyphs, §2) and `mt.hand.trackpad` (a pad with the hand reaching into it: trackpads in Devices, "No rules yet"). Custom symbols scale with the text next to them like SF Symbols. `Image(symbol:)` and `Label(_:symbol:)` in `App/AppSymbols.swift` take either kind of name.
+- The images are generated, never edited by hand: `brand/scripts/build_icons.py` flattens the hand's stroke geometry into plain filled paths (asset catalogs render only a subset of SVG) and writes the three image sets, the custom symbols and the app icon layer.
 
 ### 0.2 Menu (`MenuBarExtra`, `.menu` style)
 
@@ -104,16 +108,16 @@ On first launch, the app posts one user notification: "Magic Touch is running. E
   - A small ID label sits inside each finger.
   - Trails are 300 ms polylines that fade out.
   - A velocity arrow is shown when the speed is above 0.2/s.
-- **Gesture glyphs:** use SF Symbols in the UI, mapped like this:
-  - tap: `hand.tap`
-  - double-tap: `hand.tap` with a "2×" badge
-  - long-press: `hand.point.up.left.and.text`
+- **Gesture glyphs:** use SF Symbols in the UI, except for hands: the app never uses SF Symbols' hands and draws its own (§0.1), as custom symbols named `mt.hand…`. Mapped like this:
+  - tap: `mt.hand.fired` (the hand filled, with the two tap arcs)
+  - double-tap: `mt.hand.fired` with a "2×" badge
+  - long-press: `mt.hand.hold` (the filled hand under one unbroken arc)
   - swipe: `arrow.up` and the other arrows
   - edge-swipe: `rectangle.righthalf.inset.filled.arrow.right`
   - slide: `slider.vertical.3`
   - pinch: `arrow.down.right.and.arrow.up.left`
   - rotate: `arrow.trianglehead.2.clockwise.rotate.90`
-  - tip-tap: `hand.point.up.braille`
+  - tip-tap: `mt.hand.tiptap` (the outline hand with a dot where the second finger taps)
 - **Action icons:** every action type has an SF Symbol. Apps use their app icon from `NSWorkspace.icon(forFile:)`.
 - **Typography:** system fonts only. Use `.title2` for section headers and `.callout` for descriptions. Use monospaced digits for numeric values.
 - **Color:** use the system accent color, and use zone colors only on the canvas. Support both light and dark mode, and Increase Contrast (thicker strokes, no translucency).
@@ -123,9 +127,14 @@ On first launch, the app posts one user notification: "Magic Touch is running. E
 
 ### App icon
 
-A rounded squircle in the macOS 26 icon style, with layered glass. It shows a stylized trackpad tilted slightly, with two glowing touch points and a soft motion trail curving upward. The gradient runs from indigo to cyan. Produce it as an Icon Composer `.icon` file with light, dark and tinted variants. The menu-bar icon is a template SF Symbol `hand.point.up.left` (with a custom variant later):
-- When paused, it uses `hand.raised.slash`.
-- When there is an issue, it uses `exclamationmark.triangle` as a badge.
+The app icon is the menu-bar hand (§0.1): the outline hand with the two tap arcs, one flat colour on a plain squircle. The fired state's solid hand is not used at icon sizes, where it reads as a blot. The outline is drawn heavier than in the menu bar (2.2 instead of 1.8) so it holds at 32 px in the Dock.
+
+It is an Icon Composer file, `App/Resources/AppIcon.icon`, with one layer (`Assets/hand.svg`, generated by `brand/scripts/build_icons.py`), no glass, no shadow, no gradient:
+- **Light:** near-black hand (#16181D) on warm off-white (#F2F1EE).
+- **Dark:** off-white hand (#F2F1EE) on dark grey (#1D2026).
+- **Tinted:** automatic.
+
+`ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon` (project.yml) makes actool emit `AppIcon.icns` and set `CFBundleIconName`.
 
 ## 3. Main window
 
@@ -210,7 +219,7 @@ The editor runs top to bottom as a single form (`Form` with `.formStyle(.grouped
 Edits apply live. They save with a 300 ms debounce and support undo through `UndoManager`. A **new rule starts with `dryRun = true`**. The editor shows a banner, "This rule is in test mode — it won't run its action", with a button labelled **Go Live**.
 
 **As built (G1).**
-- **Window.** A three-column `NavigationSplitView`. The sidebar has **Rules** (all rules) and one entry per profile, which filters the list and is a drop target for moving rules; Zones came with G2 (§4); Settings, Permissions and About are not there yet (G3). The toolbar has the Enabled and Dry Run switches, New Rule and the search field. Refused edits and an unusable config file show in a glass banner at the bottom of the window.
+- **Window.** A three-column `NavigationSplitView`. The sidebar has **Rules** (all rules) and one entry per profile, which filters the list and is a drop target for moving rules; Zones came with G2 (§4); Settings, Permissions and About are not there yet (G3). The toolbar has the Enabled and Dry Run switches, New Rule and the search field. The Enabled switch shows the menu-bar hand (§0.1): the outline when on, the dimmed hand when off. Refused edits and an unusable config file show in a glass banner at the bottom of the window.
 - **Rules list (§3.1).** As described, with these differences: the "invalid" badge is the row's leading icon (an invalid rule has no switch), and the context menu has no Export… (import and export are not built). Invalid rules stay listed and can be deleted or reordered; selecting one shows its error and an Open config.json button. Reordering is within a profile (it changes the order in the file, which breaks priority ties); dragging a row onto another profile's section or sidebar entry moves it there. With several rules selected the inspector offers Enable, Disable, Duplicate and Delete.
 - **Rule editor (§3.2).** Items 1 and 3–10 are built in G1; item 2 arrived with G2 (see **As built (G2)** below). Notes on the items:
   - The gesture menu has the families Taps, Swipes and Continuous (there are no two-handed gestures). The direction is an 8-way compass (the diagonals make a swipe 8-way). Long-press has "Repeat while held" and its interval.

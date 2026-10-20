@@ -15,7 +15,7 @@ struct SettingsPaneList: View {
                 set: { pane in if let pane { context.showSettings(pane) } })
         ) {
             ForEach(SettingsPane.allCases) { pane in
-                Label(String(localized: pane.title), systemImage: pane.symbol)
+                Label(String(localized: pane.title), symbol: pane.symbol)
                     .badge(pane == .permissions ? context.missingPermissions : 0)
                     .tag(pane)
                     .accessibilityIdentifier("settingsPane-\(pane.rawValue)")
