@@ -25,6 +25,12 @@ public struct GesturePhrase: Sendable, Hashable {
         case rotate(RotateDirection, degrees: Double)
         /// `fingers − 1` fingers rest; after 150 ms one more taps beside them for 80 ms.
         case tipTap(Side)
+        /// A physical click: down, pressed for 80 ms, released, up (docs/04 §14).
+        case click
+        /// Two clicks 150 ms apart (release to press) with the fingers resting.
+        case doubleClick
+        /// The pad pressed for 600 ms.
+        case longClick
     }
 
     /// Options that change how the frames are generated.
@@ -35,17 +41,22 @@ public struct GesturePhrase: Sendable, Hashable {
         public var staggerMs: Double
         /// The device preset.
         public var device: TouchScript.Device
-        /// Extra time the fingers rest after landing, before they move (milliseconds).
+        /// Extra time the fingers rest after landing, before they move or press (milliseconds).
         public var holdMs: Double
+        /// How long a click, double-click or long click keeps the pad pressed (milliseconds);
+        /// `nil` for the motion's default.
+        public var pressMs: Double?
 
         /// Creates options.
         public init(
-            jitter: Double = 0, staggerMs: Double = 0, device: TouchScript.Device = .builtIn16, holdMs: Double = 0
+            jitter: Double = 0, staggerMs: Double = 0, device: TouchScript.Device = .builtIn16, holdMs: Double = 0,
+            pressMs: Double? = nil
         ) {
             self.jitter = jitter
             self.staggerMs = staggerMs
             self.device = device
             self.holdMs = holdMs
+            self.pressMs = pressMs
         }
     }
 
@@ -84,6 +95,14 @@ public struct GesturePhrase: Sendable, Hashable {
     public static let tipTapRest = 0.15
     /// How far beside the anchor a tip-tap lands (normalized x).
     public static let tipTapOffset = 0.15
+    /// How long the fingers rest before a click.
+    public static let clickRest = 0.05
+    /// How long a click keeps the pad pressed.
+    public static let clickPress = 0.08
+    /// The gap between the release and the second press of a double-click.
+    public static let doubleClickGap = 0.15
+    /// How long a long click keeps the pad pressed (the default 500 ms plus 100 ms).
+    public static let longClickPress = 0.60
 
     /// Creates a phrase.
     public init(fingers: Int, motion: Motion) {
@@ -99,6 +118,7 @@ public struct GesturePhrase: Sendable, Hashable {
     /// - `2-finger slide up 25%`
     /// - `2-finger pinch in` / `pinch out`, `2-finger rotate cw 45` / `rotate ccw 30`
     /// - `tip-tap right`, `3-finger tip-tap left` (the count includes the resting fingers)
+    /// - `3-finger click`, `2-finger double click`, `1-finger long click` (physical clicks)
     ///
     /// Pinch, rotate and tip-tap phrases may leave out the count; it defaults to 2.
     public init(parsing phrase: String) throws(ParseError) {
@@ -161,6 +181,7 @@ public struct GesturePhrase: Sendable, Hashable {
         return offsets.map { (centroid.0 + $0, centroid.1) }
     }
 
+    // swiftlint:disable cyclomatic_complexity
     /// The frames for this gesture, starting at `start` (normalized, origin bottom-left).
     public func script(start: (Double, Double) = (0.5, 0.5), options: Options = Options()) -> TouchScript {
         var script = TouchScript(device: options.device)
@@ -200,8 +221,19 @@ public struct GesturePhrase: Sendable, Hashable {
             let x = side == .left ? anchorX - reach : anchorX + reach
             return land(script).wait(Self.tipTapRest).down(at: [(x, start.1)])
                 .wait(max(0, Self.tapDuration - script.frameInterval)).lift(count: 1).wait(0.1).up()
+        case .click:
+            let press = options.pressMs.map { $0 / 1000 } ?? Self.clickPress
+            return land(script).wait(Self.clickRest).press().wait(press).release().wait(0.03).up()
+        case .doubleClick:
+            let press = options.pressMs.map { $0 / 1000 } ?? Self.clickPress
+            return land(script).wait(Self.clickRest).press().wait(press).release().wait(Self.doubleClickGap).press()
+                .wait(press).release().wait(0.03).up()
+        case .longClick:
+            let press = options.pressMs.map { $0 / 1000 } ?? Self.longClickPress
+            return land(script).wait(Self.clickRest).press().wait(press).release().wait(0.03).up()
         }
     }
+    // swiftlint:enable cyclomatic_complexity
 
     /// A short description such as "3-finger tap" or "4-finger swipe up".
     public var summary: String {
@@ -219,6 +251,9 @@ public struct GesturePhrase: Sendable, Hashable {
         case .rotate(let direction, let degrees):
             return "\(prefix) rotate \(direction.rawValue) \(Int(degrees.rounded()))"
         case .tipTap(let side): return "\(prefix) tip-tap \(side.rawValue)"
+        case .click: return "\(prefix) click"
+        case .doubleClick: return "\(prefix) double click"
+        case .longClick: return "\(prefix) long click"
         }
     }
 }

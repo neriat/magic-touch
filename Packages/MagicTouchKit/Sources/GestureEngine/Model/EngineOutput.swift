@@ -80,6 +80,10 @@ public struct EngineDiagnostic: Sendable, Hashable {
         case deferred(ruleID: UUID, ruleName: String, until: Double)
         /// A deferred tap was dropped because the double-tap fired.
         case deferralCancelled(ruleID: UUID, ruleName: String)
+        /// The pad was pressed (a physical click) with `fingers` counted contacts (docs/04 §14).
+        case pressed(fingers: Int)
+        /// The press ended after `held` seconds.
+        case released(held: Double)
     }
 
     /// What happened.

@@ -132,4 +132,46 @@ import Testing
         let input = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 * 31) })
         #expect(try Gzip.decompress(Gzip.compress(input)) == input)
     }
+
+    @Test func pressesRoundTripAsButtonLines() throws {
+        var recording = Self.sampleRecording()
+        let start = recording.frames.first?.timestamp ?? 0
+        recording.buttons = [
+            ButtonEvent(timestamp: start + 0.0001, phase: .down, button: .primary),
+            ButtonEvent(timestamp: start + 0.5, phase: .up, button: .primary),
+        ]
+        let data = try MTRecWriter.encode(recording)
+        let decoded = try MTRecReader.decode(data)
+        #expect(decoded.buttons == recording.buttons)
+        #expect(decoded.frames == recording.frames)
+        let text = String(bytes: try Gzip.decompress(data), encoding: .utf8) ?? ""
+        #expect(text.contains(#""type":"button""#) && text.contains(#""phase":"down""#))
+        #expect(decoded.inputs.map(\.timestamp) == decoded.inputs.map(\.timestamp).sorted())
+    }
+}
+
+@Suite struct ButtonActivityTests {
+    @Test func readerSeesEachPressAndReleaseOnce() {
+        let cell = ButtonActivityCell()
+        cell.record(.down, button: .primary, at: 5)
+        var reader = ButtonActivityReader(cell: cell)
+        #expect(reader.drain().isEmpty)  // what the cell held before the reader started
+        cell.record(.down, button: .secondary, at: 10)
+        cell.record(.up, button: .secondary, at: 10.1)
+        let events = reader.drain()
+        #expect(events.map(\.phase) == [.down, .up])
+        #expect(events.map(\.button) == [.secondary, .secondary])
+        #expect(abs(events[0].timestamp - 10) < 1e-9 && abs(events[1].timestamp - 10.1) < 1e-9)
+        #expect(reader.drain().isEmpty)
+    }
+
+    @Test func releaseBeforeTheNextPressStaysInOrder() {
+        let cell = ButtonActivityCell()
+        var reader = ButtonActivityReader(cell: cell)
+        cell.record(.down, button: .primary, at: 1)
+        _ = reader.drain()
+        cell.record(.up, button: .primary, at: 1.1)
+        cell.record(.down, button: .primary, at: 1.3)
+        #expect(reader.drain().map(\.phase) == [.up, .down])
+    }
 }

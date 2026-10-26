@@ -26,7 +26,7 @@ func run(
     profiles: [Profile] = [EngineHarness.defaultProfile], drain: Double = 1.0
 ) async -> EngineResult {
     await EngineHarness(rules: rules, zones: TestZones.all, profiles: profiles, settings: settings, context: context)
-        .run(script.frames(), drain: drain)
+        .run(script, drain: drain)
 }
 
 /// Threshold overrides built inline.

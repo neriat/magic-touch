@@ -21,6 +21,12 @@ public enum GestureKind: Sendable, Hashable {
     case rotate(RotateDirection, continuous: Bool)
     /// Tip-tap: fingers rest, one more taps beside them.
     case tipTap(Side)
+    /// A physical click (docs/04 §14).
+    case click
+    /// Two physical clicks.
+    case doubleClick
+    /// A physical click held down, optionally repeating.
+    case longClick(repeatInterval: Double?)
 
     /// Whether the gesture steps (began, steps, ended) instead of firing once.
     public var isContinuous: Bool {
@@ -40,17 +46,33 @@ public enum GestureKind: Sendable, Hashable {
         }
     }
 
+    /// Click-family gestures are made of physical presses (docs/04 §14).
+    var isClickFamily: Bool {
+        switch self {
+        case .click, .doubleClick, .longClick: true
+        default: false
+        }
+    }
+
+    /// Gestures that a physical press fails with `clicked`: a click is not a tap.
+    var failsOnPress: Bool {
+        switch self {
+        case .tap, .doubleTap, .longPress, .tipTap: true
+        default: false
+        }
+    }
+
     /// The specificity bonus of docs/04 §6.1.
     var specificity: Int {
         switch self {
-        case .doubleTap: 30
+        case .doubleTap, .doubleClick: 30
         case .edgeSwipe: 20
-        case .longPress: 15
+        case .longPress, .longClick: 15
         case .swipe(let direction): direction.isDiagonal ? 12 : 10
         case .tipTap: 25
         case .pinch, .rotate: 8
         case .slide: 5
-        case .tap: 1
+        case .tap, .click: 1
         }
     }
 }
@@ -193,7 +215,7 @@ public struct CompiledRuleSet: Sendable {
     }
 
     /// The recognizer family of a gesture, or `nil` if this version does not recognize it yet.
-    static func kind(of gesture: Gesture) -> GestureKind? {
+    static func kind(of gesture: Gesture) -> GestureKind? {  // swiftlint:disable:this cyclomatic_complexity
         switch gesture {
         case .tap: .tap
         case .doubleTap: .doubleTap
@@ -204,6 +226,9 @@ public struct CompiledRuleSet: Sendable {
         case .pinch(let direction, let continuous): .pinch(direction, continuous: continuous)
         case .rotate(let direction, let continuous): .rotate(direction, continuous: continuous)
         case .tipTap(let side): .tipTap(side)
+        case .click: .click
+        case .doubleClick: .doubleClick
+        case .longClick(let repeatIntervalMs): .longClick(repeatInterval: repeatIntervalMs.map { Double($0) / 1000 })
         case .unsupported: nil
         }
     }

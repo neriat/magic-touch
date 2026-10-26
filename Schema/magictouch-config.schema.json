@@ -45,6 +45,10 @@
         "tapMaxMovement": { "type": "number", "minimum": 0 },
         "doubleTapInterval": { "type": "number", "minimum": 0 },
         "longPressDuration": { "type": "number", "minimum": 0 },
+        "clickMaxDuration": { "type": "number", "minimum": 0 },
+        "clickMaxMovement": { "type": "number", "minimum": 0 },
+        "doubleClickInterval": { "type": "number", "minimum": 0 },
+        "longClickDuration": { "type": "number", "minimum": 0 },
         "swipeMinDistance": { "type": "number", "minimum": 0 },
         "swipeMaxDuration": { "type": "number", "minimum": 0 },
         "swipeDirectionRatio": { "type": "number", "minimum": 1 },
@@ -152,7 +156,7 @@
     "gesture": {
       "description": "A gesture object, or just its type for gestures without parameters (\"tap\").",
       "oneOf": [
-        { "enum": ["tap", "doubleTap", "longPress"] },
+        { "enum": ["tap", "doubleTap", "longPress", "click", "doubleClick", "longClick"] },
         { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "tap" } } },
         { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "doubleTap" } } },
         {
@@ -182,6 +186,12 @@
         {
           "type": "object", "required": ["type", "side"], "additionalProperties": false,
           "properties": { "type": { "const": "tipTap" }, "side": { "enum": ["left", "right"] } }
+        },
+        { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "click" } } },
+        { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "doubleClick" } } },
+        {
+          "type": "object", "required": ["type"], "additionalProperties": false,
+          "properties": { "type": { "const": "longClick" }, "repeatIntervalMs": { "type": "integer", "minimum": 50 } }
         }
       ]
     },

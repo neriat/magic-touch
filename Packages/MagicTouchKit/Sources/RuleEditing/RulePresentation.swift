@@ -17,7 +17,7 @@ public enum RulePresentation {
     }
 
     /// A short glyph for a gesture: `tap`, `double-tap`, `hold`, `↑`, `⇥↑`, `↕`, `pinch in`, `↻`, `tip ←`.
-    public static func glyph(_ gesture: Gesture) -> String {
+    public static func glyph(_ gesture: Gesture) -> String {  // swiftlint:disable:this cyclomatic_complexity
         switch gesture {
         case .tap: "tap"
         case .doubleTap: "double-tap"
@@ -28,6 +28,9 @@ public enum RulePresentation {
         case .pinch(let direction, _): direction == .inward ? "pinch in" : "pinch out"
         case .rotate(let direction, _): direction == .clockwise ? "↻" : "↺"
         case .tipTap(let side): side == .left ? "tip ←" : "tip →"
+        case .click: "click"
+        case .doubleClick: "double-click"
+        case .longClick: "long click"
         case .unsupported: "?"
         }
     }
@@ -63,12 +66,15 @@ public enum RulePresentation {
         case .pinch: "arrow.down.right.and.arrow.up.left"
         case .rotate: "arrow.trianglehead.2.clockwise.rotate.90"
         case .tipTap: "mt.hand.tiptap"
+        case .click: "cursorarrow.click"
+        case .doubleClick: "cursorarrow.click.2"
+        case .longClick: "cursorarrow.click.badge.clock"
         case .unsupported: "questionmark.circle"
         }
     }
 
     /// A noun phrase for the gesture, such as "tap", "swipe up" or "slide".
-    public static func gestureNoun(_ gesture: Gesture) -> String {
+    public static func gestureNoun(_ gesture: Gesture) -> String {  // swiftlint:disable:this cyclomatic_complexity
         switch gesture {
         case .tap: "tap"
         case .doubleTap: "double-tap"
@@ -79,6 +85,9 @@ public enum RulePresentation {
         case .pinch(let direction, _): direction == .inward ? "pinch in" : "pinch out"
         case .rotate(let direction, _): direction == .clockwise ? "rotate clockwise" : "rotate counter-clockwise"
         case .tipTap(let side): "tip-tap \(side.rawValue)"
+        case .click: "click"
+        case .doubleClick: "double-click"
+        case .longClick: "long click"
         case .unsupported: gesture.typeName
         }
     }

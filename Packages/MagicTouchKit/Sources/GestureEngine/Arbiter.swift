@@ -99,8 +99,10 @@ extension EngineCore {
     /// Require-to-fail (docs/04 §6.2): the highest-scored active candidate decides. If it
     /// recognized, it wins; if it is still possible, everything below waits.
     mutating func arbitrate(_ device: inout DeviceState, now: Double) {
+        // A click candidate with no press yet does not hold back the others (docs/04 §14).
         guard device.session?.claimedBy == nil,
-            let top = device.candidates.firstIndex(where: \.isActive), device.candidates[top].wantsWin
+            let top = device.candidates.firstIndex(where: { $0.isActive && !$0.recognizer.awaitsPress }),
+            device.candidates[top].wantsWin
         else { return }
         award(&device, candidate: top, now: now)
     }
@@ -200,6 +202,30 @@ extension EngineCore {
             timestamp: now, dryRun: context.dryRun || rule.rule.dryRun)
     }
 
+    /// At a press, the highest-scored click candidate for the press's fingers takes the session
+    /// (docs/04 §14): every other candidate except the click family fails, and the claim
+    /// suppresses clicks, scrolling and gestures. The click candidates keep arbitrating among
+    /// themselves (a click waits for a possible double-click).
+    mutating func claimPress(_ device: inout DeviceState, now: Double) {
+        guard let session = device.session, session.claimedBy == nil, let press = session.presses.last,
+            let top = device.candidates.firstIndex(where: {
+                let rule = ruleSet.rules[$0.ruleIndex]
+                return $0.isActive && rule.kind.isClickFamily && rule.fingers == press.fingers
+                    && $0.recognizer.acceptsPress
+            })
+        else { return }
+        let rule = ruleSet.rules[device.candidates[top].ruleIndex]
+        for other in device.candidates.indices
+        where device.candidates[other].isActive
+            && !ruleSet.rules[device.candidates[other].ruleIndex].kind.isClickFamily
+        {
+            fail(&device, candidate: other, .lostToHigherPriority(rule.id), at: now)
+        }
+        guard !device.pressClaimed else { return }
+        device.pressClaimed = true
+        claim(for: rule, session: session, early: true, now: now)
+    }
+
     /// Claims early when the top candidate after settling asks for it (docs/04 §7).
     mutating func claimEarlyIfNeeded(_ device: inout DeviceState) {
         guard !device.claimedEarly, let session = device.session,
@@ -214,9 +240,15 @@ extension EngineCore {
     /// system gestures; everything else suppresses scrolling and system gestures.
     private mutating func claim(for rule: CompiledRule, session: Session, early: Bool, now: Double) {
         var state = claim.sessionSerial == session.serial ? claim : .none
+        state.clickArmed = claim.clickArmed
         state.claimed = true
         state.sessionSerial = session.serial
-        if rule.kind.isTapFamily {
+        if rule.kind.isClickFamily {
+            // The press and its release are swallowed; nothing else of the session may act.
+            state.suppressClicks = true
+            state.suppressScroll = true
+            state.suppressGestures = true
+        } else if rule.kind.isTapFamily {
             // Only tap to click turns a 1- or 2-finger tap into a click (docs/09 §4).
             state.suppressClicks = state.suppressClicks || (rule.fingers <= 2 && context.tapToClick)
         } else if case .tipTap = rule.kind {

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Click gestures (M7).** Rules can now trigger on a physical click of the trackpad, the same way taps work: `"gesture": "click"`, `"doubleClick"` and `{"type": "longClick", "repeatIntervalMs": 150}`, with a finger count and an optional zone (a 3-finger click → middle click, a double click in a corner, a long click that repeats). When a click rule matches the fingers and zone, the system's own click is swallowed and the rule fires on the release; a click-drag fires nothing. New thresholds `clickMaxDuration`, `clickMaxMovement`, `doubleClickInterval` and `longClickDuration`. A physical click now cancels tap rules for that touch. `mtctl simulate "3-finger click"` (with `--press`), `mtctl probe click`, presses in `listen`, `dump --record` and `replay`, a "Click gestures" doctor check, and a Clicks family in the rule editor. Click rules need the app's event tap (Accessibility).
 - **App icon and menu-bar hand.** Magic Touch has its own icon: a pointing hand with two tap arcs, in light, dark and tinted variants (`AppIcon.icon`). The menu bar uses the same hand instead of SF Symbols: an outline while idle, filled with the arcs for half a second when a gesture fires, and dimmed while paused. Every other hand in the app (sidebar, HUD, onboarding, gesture icons, trackpads) is now the app's own drawing too, as custom symbols that scale with text.
 
 ### Fixed

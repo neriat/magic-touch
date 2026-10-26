@@ -1,8 +1,8 @@
 /// The engine's claim as the event tap sees it (docs/04 §7).
 ///
 /// The same bit layout as `GestureEngine.ClaimState.packed` (bit 0 claimed, 1 scroll, 2 gestures,
-/// 3 clicks, bits 32–63 the session serial), so the tap reads one `UInt64` without depending on
-/// the engine module.
+/// 3 clicks, 4 click armed, bits 32–63 the session serial), so the tap reads one `UInt64` without
+/// depending on the engine module.
 public struct SuppressionClaim: Sendable, Hashable {
     /// A rule owns the current (or just-ended) session.
     public var claimed: Bool
@@ -12,16 +12,20 @@ public struct SuppressionClaim: Sendable, Hashable {
     public var gestures: Bool
     /// Swallow tap-to-click mouse down/up pairs.
     public var clicks: Bool
+    /// A click rule could use a physical press: swallow the next left or right down and its up
+    /// (docs/04 §14).
+    public var clickArmed: Bool
 
     /// Nothing claimed.
     public static let none = SuppressionClaim(claimed: false, scroll: false, gestures: false, clicks: false)
 
     /// Creates a claim.
-    public init(claimed: Bool, scroll: Bool, gestures: Bool, clicks: Bool) {
+    public init(claimed: Bool, scroll: Bool, gestures: Bool, clicks: Bool, clickArmed: Bool = false) {
         self.claimed = claimed
         self.scroll = scroll
         self.gestures = gestures
         self.clicks = clicks
+        self.clickArmed = clickArmed
     }
 
     /// Unpacks `ClaimState.packed`.
@@ -30,6 +34,7 @@ public struct SuppressionClaim: Sendable, Hashable {
         scroll = packed & 2 != 0
         gestures = packed & 4 != 0
         clicks = packed & 8 != 0
+        clickArmed = packed & 16 != 0
     }
 }
 
@@ -109,8 +114,9 @@ public struct TapEvent: Sendable, Hashable {
 ///   its ended/cancelled event passes, so the app can close the sequence.
 /// - **Gestures** (magnify, rotate, swipe, smart magnify, pressure, begin): swallowed while the
 ///   claim suppresses gestures; an end-gesture event is swallowed only if its begin was.
-/// - **Clicks:** a mouse down is swallowed while the claim suppresses clicks; its up is
-///   swallowed only if the down was, so a button never stays stuck.
+/// - **Clicks:** a mouse down is swallowed while the claim suppresses clicks, and a left or right
+///   down while a click rule is armed (a physical press for a click gesture, docs/04 §14); its up
+///   is swallowed only if the down was, so a button never stays stuck.
 public struct SuppressionPolicy: Sendable {
     /// What happened to an event.
     public enum Outcome: Sendable, Hashable {
@@ -163,7 +169,7 @@ public struct SuppressionPolicy: Sendable {
 
     private mutating func click(button: Int, down: Bool, claim: SuppressionClaim) -> Outcome {
         if down {
-            guard claim.clicks else { return .pass }
+            guard claim.clicks || (claim.clickArmed && button < 2) else { return .pass }
             setDown(button, true)
             return .swallow(.click)
         }

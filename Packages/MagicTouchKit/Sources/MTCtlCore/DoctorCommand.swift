@@ -305,6 +305,7 @@ enum DoctorChecks {
                         id: "config", status: check.errorCount > 0 ? .error : (check.warningCount > 0 ? .warning : .ok),
                         title: "Config", detail: summary, fix: "mtctl validate shows the details"))
                 checks += conflicts(loaded)
+                checks += clickGestures(loaded.config, status: try? RuntimeStatus.read())
             }
         } catch {
             checks.append(DoctorCheck(id: "config", status: .error, title: "Config", detail: error.description))

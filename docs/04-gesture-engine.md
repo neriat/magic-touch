@@ -204,17 +204,18 @@ Every value can be set globally in Settings ▸ Gestures and overridden per rule
 
 **Click (`click`)** — a physical press of the trackpad with N fingers on it (§14)
 - `.possible` starts at session start. The rule's fingers are compared with the count of counted contacts at the press.
-- The click is **recognized at release** if the press lasted at most `clickMaxDuration` and no contact moved more than `clickMaxMovement` while pressed. The fingers may stay on the pad after the release.
-- It fails with `tooSlow` when held past `clickMaxDuration`, with `movedTooMuch` when the contacts move while pressed (a click-drag), and with `fingerCountChanged` when the count changes while pressed. A session that ends without a press fails it with `notClicked`.
+- The click is **recognized at release** if the press lasted at most `clickMaxDuration` and no contact moved more than `clickMaxMovement` while pressed. The fingers may stay on the pad after the release, and every further valid press in the session fires it again.
+- It fails with `tooSlow` when held past `clickMaxDuration`, with `movedTooMuch` when the contacts move while pressed (a click-drag), and with `fingerCountChanged` when the press had another finger count. A session that ends without a press fails it with `notClicked`. After it fired, a bad press is only skipped.
 - If a double-click rule with the same fingers, zone and scope exists, the click is **deferred** (§6.3).
 
 **Double-click (`doubleClick`)**
 - The recognizer needs two clicks (each valid as above). The second press must come within `doubleClickInterval` of the first release, with the same fingers, and its centroid must be within 0.1 of the first one's.
-- The two clicks may happen in one session (the fingers stay down between them, which is the usual way) or in two sessions. Across sessions the engine keeps a `pendingClick` record, like `pendingTap`.
+- The two clicks may happen in one session (the fingers stay down between them, which is the usual way) or in two sessions. Across sessions the engine keeps the first click as a pending record, like a double-tap's `pendingTap`.
+- With no second press by the deadline it fails with `tooSlow`; a second press more than 0.1 away fails it with `movedTooMuch`.
 
 **Long click (`longClick`)**
-- It is **recognized** while the press is held, at `longClickDuration` after the press, if no contact moved more than `clickMaxMovement`. It fires once. Releasing early fails it (`tooShort`).
-- Optional `repeatInterval`: after recognition, the gesture keeps firing while the press is held.
+- It is **recognized** while the press is held, at `longClickDuration` after the press, if no contact moved more than `clickMaxMovement`. It fires once per press, so a later press in the same session can fire it again. Releasing early fails it (`tooShort`).
+- Optional `repeatInterval`: after recognition, the gesture keeps firing while the press is held and still.
 - With the defaults (`clickMaxDuration` = `longClickDuration`), a click and a long click on the same fingers never fire for the same press.
 
 ## 6. Arbitration
@@ -438,6 +439,15 @@ public struct ButtonEvent: Sendable, Codable {
   - a click-family candidate is still `.possible` for the **current** count of counted contacts (not the settled count, so a press right after the fingers land is covered) and the current zones.
 - The flag clears on the frame that ends the session.
 - When the callback sees an unmarked down while `clickArmed` is set, it swallows the down and its paired up (the same pairing as tap-to-click suppression), and counts it in `suppression.clicks`.
-- At the press, the highest-scored click-family candidate that matches the press's finger count claims the session (`suppressClicks`, `suppressScroll`, `suppressGestures`). Gesture events, including pressure (type 34) and the Force Click "Look up", are swallowed while claimed. Every other candidate fails with `lostToHigherPriority`.
+- At the press, the highest-scored click-family candidate that matches the press's finger count takes the session (`suppressClicks`, `suppressScroll`, `suppressGestures`, reported as an early claim). Gesture events, including pressure (type 34) and the Force Click "Look up", are swallowed while claimed. Every candidate outside the click family fails with `lostToHigherPriority`; the click candidates keep arbitrating among themselves, so a click still waits for a possible double-click.
 - The rule fires at the release (click), after the deferral (click with a double-click partner), or while held (long click). If the click then fails, for example because the fingers dragged while pressed, the swallowed click is **lost**: nothing is posted in its place. The activity log writes a `MISSED` line with the reason, such as "moved 6% > 3% while pressed". This is the cost of swallowing at the press. Keep click rules off 1-finger Whole Pad triggers (§9).
 - When no click rule is armed, presses pass through untouched, and click-drag, selection and Force Click keep working.
+
+**Implementation notes (M7).** Where the code settles a question the text above leaves open, it does this:
+- `ButtonActivityCell` (in `TouchCore`) holds the last press and the last release as two atomics (the uptime bit pattern with bit 0 as the button); `ButtonActivityReader` reports each new one once and starts at the cell's current state. `GestureEngine` reads it before every frame and every tick, converts the times with the frame offset and calls `EngineCore.process(_ button:)`. `EngineInput` (`.frame` or `.button`) is what `TouchScript.inputs()`, `MTRecording.inputs`, `EngineHarness.run(inputs:)` and `MagicTouchRuntime.play(inputs:)` play.
+- `Session.presses` keeps every `Press` (down and up time, finger count, centroid, movement since the press). The tracker updates the movement of a held press on every frame. A session that ends while pressed closes the press at its end time.
+- A press settles a pending finger count at once, so a press right after the fingers land counts them all. It emits the diagnostics `pressed(fingers:)` and `released(held:)`.
+- `clickArmed` is recomputed after every frame, tick, press and release: a click-family candidate that can still use a press (`acceptsPress`) for the current count, or, before the count settles, a click rule for the raw count that passes the candidate checks. A session claimed by a non-click rule, or ignored after typing, is never armed.
+- A click candidate that has seen no press (`awaitsPress`) does not hold back require-to-fail arbitration (§6.2), so a zone click rule never delays a swipe or tap on the same fingers. When another rule wins, the click candidate fails with `lostToHigherPriority` and presses pass to the system again.
+- After a press, tap-family candidates (tap, double-tap, long-press, tip-tap) are not added any more, and with a click claim no other non-click candidate joins either.
+- The arming check costs O(rules for the current count) per frame; `mtctl bench` includes click rules (docs/11 §6).

@@ -22,6 +22,12 @@ public enum Gesture: Codable, Sendable, Hashable {
     case rotate(direction: RotateDirection, continuous: Bool)
     /// A finger tapping beside one that rests.
     case tipTap(side: Side)
+    /// A physical click of the pad: pressed and released quickly (docs/04 §14).
+    case click
+    /// Two physical clicks in a row.
+    case doubleClick
+    /// A physical click held down. With `repeatIntervalMs`, the gesture repeats while held.
+    case longClick(repeatIntervalMs: Int?)
     /// A gesture type this version does not know. Kept as raw JSON.
     case unsupported(raw: JSONValue)
 
@@ -37,12 +43,15 @@ public enum Gesture: Codable, Sendable, Hashable {
         case .pinch: "pinch"
         case .rotate: "rotate"
         case .tipTap: "tipTap"
+        case .click: "click"
+        case .doubleClick: "doubleClick"
+        case .longClick: "longClick"
         case .unsupported(let raw): raw.typeName ?? "unsupported"
         }
     }
 
     /// Decodes the gesture from its `"type"` key.
-    public init(from decoder: any Decoder) throws {
+    public init(from decoder: any Decoder) throws {  // swiftlint:disable:this cyclomatic_complexity
         self = try decodeUnion(from: decoder, unsupported: Gesture.unsupported(raw:)) { type, container in
             switch type {
             case "tap": return .tap
@@ -67,6 +76,10 @@ public enum Gesture: Codable, Sendable, Hashable {
                     direction: try container.decode(RotateDirection.self, forKey: "direction"),
                     continuous: try container.decodeIfPresent(Bool.self, forKey: "continuous") ?? false)
             case "tipTap": return .tipTap(side: try container.decode(Side.self, forKey: "side"))
+            case "click": return .click
+            case "doubleClick": return .doubleClick
+            case "longClick":
+                return .longClick(repeatIntervalMs: try container.decodeIfPresent(Int.self, forKey: "repeatIntervalMs"))
             default: return nil
             }
         }
@@ -81,9 +94,9 @@ public enum Gesture: Codable, Sendable, Hashable {
         var container = encoder.container(keyedBy: AnyCodingKey.self)
         try container.encode(typeName, forKey: "type")
         switch self {
-        case .tap, .doubleTap, .unsupported:
+        case .tap, .doubleTap, .click, .doubleClick, .unsupported:
             break
-        case .longPress(let repeatIntervalMs):
+        case .longPress(let repeatIntervalMs), .longClick(let repeatIntervalMs):
             try container.encodeIfPresent(repeatIntervalMs, forKey: "repeatIntervalMs")
         case .swipe(let direction):
             try container.encode(direction, forKey: "direction")

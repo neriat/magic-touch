@@ -41,6 +41,7 @@ public enum RuleTestOutcome: Sendable, Hashable {
 /// Every other rule of the file takes part, so a rule that loses to another one says so.
 @MainActor
 public enum RuleTester {
+    // swiftlint:disable cyclomatic_complexity
     /// The synthetic gesture for `rule`, or `nil` when it cannot be simulated.
     public static func phrase(for rule: Rule, thresholds: Thresholds, start: (Double, Double)) -> GesturePhrase? {
         let fingers = rule.trigger.fingers
@@ -59,10 +60,14 @@ public enum RuleTester {
         case .pinch(let direction, _): motion = .pinch(direction)
         case .rotate(let direction, _): motion = .rotate(direction, degrees: max(45, thresholds.rotateMinAngleDeg + 15))
         case .tipTap(let side): motion = .tipTap(side)
+        case .click: motion = .click
+        case .doubleClick: motion = .doubleClick
+        case .longClick: motion = .longClick
         case .unsupported: return nil
         }
         return GesturePhrase(fingers: fingers, motion: motion)
     }
+    // swiftlint:enable cyclomatic_complexity
 
     /// Where the gesture starts: the centre of the rule's zone, or of the pad.
     public static func startPoint(for rule: Rule, zones: [Zone]) -> (Double, Double) {
@@ -111,7 +116,8 @@ public enum RuleTester {
         }
         let longPressHold = max(0, thresholds.longPressDuration + 0.15 - GesturePhrase.longPressDuration)
         let holdMs = rule.trigger.gesture.typeName == "longPress" ? longPressHold * 1000 : 0
-        let frames = phrase.script(start: start, options: .init(holdMs: holdMs)).frames()
+        let pressMs = rule.trigger.gesture.typeName == "longClick" ? (thresholds.longClickDuration + 0.1) * 1000 : nil
+        let inputs = phrase.script(start: start, options: .init(holdMs: holdMs, pressMs: pressMs)).inputs()
         var options = MagicTouchRuntime.Options(
             configURL: url, source: .manual, execute: false, frontmostOverride: frontmost(for: profile),
             emitsEngineOutputs: true)
@@ -121,7 +127,8 @@ public enum RuleTester {
         runtime.onEvent = { collector.handle($0) }
         await runtime.start()
         await runtime.setDeviceTraits([1: TouchScript.Device.builtIn16.traits])
-        await runtime.play(frames, drain: max(1.0, thresholds.doubleTapInterval + 0.5))
+        await runtime.play(
+            inputs: inputs, drain: max(1.0, max(thresholds.doubleTapInterval, thresholds.doubleClickInterval) + 0.5))
         runtime.stop()
         var outcome = collector.outcome(names: Dictionary(config.rules.map { ($0.id, $0.name) }) { first, _ in first })
         if !outcome.succeeded, profile?.enabled == false {

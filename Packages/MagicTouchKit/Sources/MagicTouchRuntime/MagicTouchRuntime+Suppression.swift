@@ -62,14 +62,14 @@ extension MagicTouchRuntime {
 
     // MARK: Debug simulation (docs/13 §9)
 
-    /// Plays `frames` in real time through a second engine that runs the config at `configURL`
+    /// Plays `inputs` (frames and presses) in real time through a second engine that runs the config at `configURL`
     /// in dry run, while the event tap also honors that engine's claim (``debugClaim``). Lets
     /// `scripts/e2e.sh` check suppression in the running app without touching the trackpad or
     /// the user's rules. The second engine follows this runtime's switches (enabled, paused,
     /// suspended) and its frontmost app unless `frontmost` overrides it, so a paused app fires
     /// nothing. Returns a summary. The app exposes it only in Debug builds.
     public func runDebugSimulation(
-        frames: [TouchFrame], configURL: URL, traits: DeviceTraits, frontmost app: String? = nil
+        inputs: [EngineInput], configURL: URL, traits: DeviceTraits, frontmost app: String? = nil
     ) async -> String {
         let shadow = MagicTouchRuntime(
             options: Options(
@@ -86,10 +86,16 @@ extension MagicTouchRuntime {
         }
         await shadow.setDeviceTraits([1: traits])
         var fired: [String] = []
+        let debugClaim = debugClaim
         shadow.onEvent = { [weak self] event in
             switch event {
+            case .engine(.snapshot):
+                // A click rule could use a press: a real press now is swallowed (docs/13 §12).
+                if self?.debugSimulation == "running", debugClaim.load().clickArmed {
+                    self?.setDebugSimulation("armed")
+                }
             case .engine(.diagnostic(let diagnostic)):
-                if case .claimed = diagnostic.kind, self?.debugSimulation == "running" {
+                if case .claimed = diagnostic.kind, ["running", "armed"].contains(self?.debugSimulation) {
                     self?.setDebugSimulation("claimed")
                 }
             case .triggered(let record):
@@ -101,11 +107,12 @@ extension MagicTouchRuntime {
         setDebugSimulation("running")
         var state = isEnabled ? (isPaused ? ", paused" : "") : ", disabled"
         if !suspensions.isEmpty { state += ", suspended" }
+        let frames = inputs.filter { if case .frame = $0 { true } else { false } }.count
         activity.write(
             "DEBUG",
-            "Simulating \(frames.count) frames with \(configURL.lastPathComponent) (dry run, frontmost "
+            "Simulating \(frames) frames with \(configURL.lastPathComponent) (dry run, frontmost "
                 + "\(shadow.frontmost.bundleID ?? "unknown")\(state))")
-        await shadow.play(frames, drain: 0.3, speed: 1)
+        await shadow.play(inputs: inputs, drain: 0.3, speed: 1)
         shadow.stop()
         debugClaim.store(.none)
         let summary =
@@ -114,6 +121,14 @@ extension MagicTouchRuntime {
         setDebugSimulation(summary)
         activity.write("DEBUG", "Simulation \(summary)")
         return summary
+    }
+
+    /// Plays frames only, like ``runDebugSimulation(inputs:configURL:traits:frontmost:)``.
+    public func runDebugSimulation(
+        frames: [TouchFrame], configURL: URL, traits: DeviceTraits, frontmost app: String? = nil
+    ) async -> String {
+        await runDebugSimulation(
+            inputs: frames.map(EngineInput.frame), configURL: configURL, traits: traits, frontmost: app)
     }
 
     private func setDebugSimulation(_ state: String) {

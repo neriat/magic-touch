@@ -57,6 +57,11 @@ public final class MTRecWriter {
         lastTimestamp = frame.timestamp
     }
 
+    /// Appends a press or release line (docs/04 §14).
+    public func append(_ button: ButtonEvent) throws {
+        try writeLine(MTRecLine.Button(t: button.timestamp, phase: button.phase, button: button.button))
+    }
+
     /// Appends a context line.
     public func append(_ context: MTRecContext) throws {
         try writeLine(MTRecLine.Context(t: context.timestamp, frontmost: context.frontmost))
@@ -96,15 +101,23 @@ public final class MTRecWriter {
         var data = Data()
         let writer = try MTRecWriter(header: recording.header) { data.append($0) }
         var contexts = recording.contexts[...]
+        var buttons = recording.buttons[...]
         for frame in recording.frames {
             while let context = contexts.first, context.timestamp <= frame.timestamp {
                 try writer.append(context)
                 contexts = contexts.dropFirst()
             }
+            while let button = buttons.first, button.timestamp <= frame.timestamp {
+                try writer.append(button)
+                buttons = buttons.dropFirst()
+            }
             try writer.append(frame)
         }
         for context in contexts {
             try writer.append(context)
+        }
+        for button in buttons {
+            try writer.append(button)
         }
         try writer.finish()
         return data
@@ -137,7 +150,9 @@ public enum MTRecReader {
             }
         }
         guard let header = parser.header else { throw MTRecError.missingHeader }
-        return MTRecording(header: header, frames: parser.frames, contexts: parser.contexts, footer: parser.footer)
+        return MTRecording(
+            header: header, frames: parser.frames, contexts: parser.contexts, buttons: parser.buttons,
+            footer: parser.footer)
     }
 
     /// Accumulates decoded lines.
@@ -146,6 +161,7 @@ public enum MTRecReader {
         var header: MTRecHeader?
         var frames: [TouchFrame] = []
         var contexts: [MTRecContext] = []
+        var buttons: [ButtonEvent] = []
         var footer: MTRecFooter?
 
         mutating func parse(_ lineData: Data) throws {
@@ -174,6 +190,9 @@ public enum MTRecReader {
             case "context":
                 let line = try decoder.decode(MTRecLine.Context.self, from: lineData)
                 contexts.append(MTRecContext(timestamp: line.t, frontmost: line.frontmost))
+            case "button":
+                let line = try decoder.decode(MTRecLine.Button.self, from: lineData)
+                buttons.append(ButtonEvent(timestamp: line.t, phase: line.phase, button: line.button))
             case "footer":
                 let line = try decoder.decode(MTRecLine.Footer.self, from: lineData)
                 footer = MTRecFooter(frames: line.frames, duration: line.duration)

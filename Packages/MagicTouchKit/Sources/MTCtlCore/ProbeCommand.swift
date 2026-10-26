@@ -16,16 +16,19 @@ import ConfigModel
 /// - `probe scroll [--count 5] [--dy 1] [--interval 50ms]`: posts tiny pixel scroll events that
 ///   carry ``MagicTouchTestMarker`` (not Magic Touch's marker), for the suppression test. Run it
 ///   only while `watch-events --swallow` is live, which drops them before any app.
+/// - `probe click [--button left|right] [--hold 80ms]`: posts one mouse down/up pair at the
+///   pointer with ``MagicTouchTestMarker``, so the app's event tap treats it like a physical
+///   press (click gestures, docs/13 §12). Same rule: only under `watch-events --swallow`.
 enum ProbeCommand {
     // swiftlint:disable cyclomatic_complexity
     @MainActor
     static func run(_ arguments: [String]) async throws(CommandFailure) -> ExitCode {
         guard let what = arguments.first else {
-            throw CommandFailure("probe needs window, frontmost, running, quit or scroll")
+            throw CommandFailure("probe needs window, frontmost, running, quit, scroll or click")
         }
         let parsed = try ParsedArguments.parse(
-            Array(arguments.dropFirst()), flags: ["force"], options: ["app", "count", "dy", "interval"],
-            maxPositionals: 1)
+            Array(arguments.dropFirst()), flags: ["force"],
+            options: ["app", "count", "dy", "interval", "button", "hold"], maxPositionals: 1)
         switch what {
         case "window":
             return try window(bundleID: parsed.value("app"))
@@ -56,6 +59,8 @@ enum ProbeCommand {
             return stillRunning ? .commandError : .success
         case "scroll":
             return try await scroll(parsed)
+        case "click":
+            return try await click(parsed)
         default:
             throw CommandFailure("unknown probe \"\(what)\"")
         }
@@ -87,6 +92,40 @@ enum ProbeCommand {
                 .post(tap: .cghidEventTap)
         }
         print("posted \(count) test scroll event(s) dy=\(delta)")
+        return .success
+    }
+    /// Posts one mouse down/up pair at the pointer with the test marker.
+    @MainActor
+    private static func click(_ parsed: ParsedArguments) async throws(CommandFailure) -> ExitCode {
+        guard AXIsProcessTrusted() else {
+            throw CommandFailure(TerminalApp.accessibilityHint(), code: .missingPermission)
+        }
+        let right: Bool
+        switch parsed.value("button") ?? "left" {
+        case "left": right = false
+        case "right": right = true
+        default: throw CommandFailure("--button must be left or right")
+        }
+        let hold =
+            try parsed.value("hold").map { (text: String) throws(CommandFailure) in
+                try ParsedArguments.duration(text)
+            } ?? 0.08
+        guard (0...2).contains(hold) else { throw CommandFailure("--hold must be at most 2 s") }
+        guard let source = CGEventSource(stateID: .hidSystemState) else {
+            throw CommandFailure("could not create an event source")
+        }
+        source.userData = MagicTouchTestMarker
+        let location = CGEvent(source: nil)?.location ?? .zero
+        let button: CGMouseButton = right ? .right : .left
+        let (downType, upType): (CGEventType, CGEventType) =
+            right ? (.rightMouseDown, .rightMouseUp) : (.leftMouseDown, .leftMouseUp)
+        CGEvent(
+            mouseEventSource: source, mouseType: downType, mouseCursorPosition: location, mouseButton: button)?
+            .post(tap: .cghidEventTap)
+        try? await Task.sleep(for: .seconds(hold))
+        CGEvent(mouseEventSource: source, mouseType: upType, mouseCursorPosition: location, mouseButton: button)?
+            .post(tap: .cghidEventTap)
+        print("posted a test \(right ? "right" : "left") click (held \(Int((hold * 1000).rounded())) ms)")
         return .success
     }
     // swiftlint:enable cyclomatic_complexity

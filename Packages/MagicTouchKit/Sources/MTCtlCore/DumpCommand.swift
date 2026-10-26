@@ -1,6 +1,9 @@
+import ActionKit
+import ApplicationServices
 import Foundation
 import MTSBridge
 import Synchronization
+import SystemIntegration
 import TouchCore
 
 /// `mtctl dump` (docs/03 §6): the M1 `mtdump` tool, moved here unchanged. Streams raw frames
@@ -59,6 +62,13 @@ enum DumpCommand {
             guard await confirmLegacyStop() else { return .commandError }
         }
         let sink = try makeSink(json: parsed.has("json"), recordPath: parsed.value("record"), device: first)
+        // Physical presses (click gestures, docs/04 §14) come from a listen-only tap.
+        let presses = PressMonitor(cell: ButtonActivityCell(), marker: MagicTouchMarker)
+        if AXIsProcessTrusted() && presses.start() {
+            sink.watch(presses.cell)
+        } else {
+            Console.error("# Presses (physical clicks) are not shown: the terminal needs Accessibility.")
+        }
         // Registers the frame callback; the device is started at most once per process and never
         // stopped (docs/03 §5.1).
         for device in selected {
@@ -68,6 +78,7 @@ enum DumpCommand {
         Console.error("# Streaming frames. Touch the trackpad; \(stopHint).")
         await waitForInterrupt(seconds: duration)
         if legacyStop { legacyDetachAndStop(bridge) } else { bridge.detachAll() }
+        presses.stop()
         sink.finish()
         Console.error("# \(sink.frames.load(ordering: .relaxed)) frame(s)")
         return .success
@@ -158,11 +169,18 @@ enum DumpCommand {
     }
 }
 
-/// Prints and optionally records every frame. Runs on the MultitouchSupport thread.
+/// Prints and optionally records every frame, and the presses seen since the previous frame.
+/// Runs on the MultitouchSupport thread.
 final class DumpSink: FrameSink {
     let json: Bool
     let writer: Mutex<MTRecWriter?>
     let frames = Atomic<Int>(0)
+    private let presses = Mutex<ButtonActivityReader?>(nil)
+
+    /// Prints and records the presses written into `cell`.
+    func watch(_ cell: ButtonActivityCell) {
+        presses.withLock { $0 = ButtonActivityReader(cell: cell) }
+    }
 
     init(json: Bool, writer: sending MTRecWriter?) {
         self.json = json
@@ -171,6 +189,31 @@ final class DumpSink: FrameSink {
 
     func receive(_ frame: TouchFrame) {
         frames.add(1, ordering: .relaxed)
+        // Press times are uptime seconds; put them in the frame timebase.
+        let offset = frame.timestamp - KeyActivityCell.uptimeNow()
+        let buttons = presses.withLock { reader in
+            reader?.drain().map { ButtonEvent(timestamp: $0.timestamp + offset, phase: $0.phase, button: $0.button) }
+                ?? []
+        }
+        for button in buttons {
+            if json {
+                Console.json([
+                    "type": "button", "t": button.timestamp, "phase": button.phase.rawValue,
+                    "button": button.button.rawValue,
+                ])
+            } else {
+                let what = button.phase == .down ? "PRESS" : "RELEASE"
+                print("t=\(String(format: "%.4f", button.timestamp)) \(what) \(button.button.rawValue)")
+            }
+            writer.withLock { writer in
+                do {
+                    try writer?.append(button)
+                } catch {
+                    Console.error("mtctl dump: recording failed: \(error)")
+                    writer = nil
+                }
+            }
+        }
         if json {
             if let line = try? MTRecWriter.jsonLine(for: frame) { print(line) }
         } else {

@@ -57,6 +57,21 @@ struct ConflictAnalyzerTests {
 
     static let cases: [Case] = [
         Case(
+            name: "1-finger click on the Whole Pad", rules: [rule("Click", 1, .click)], system: [],
+            expected: [.init(kind: .oneFingerWholePad, severity: .error, rule: "Click")]),
+        Case(
+            name: "1-finger long click in a zone is fine",
+            rules: [rule("Hold", 1, .longClick(repeatIntervalMs: nil), zone: topRight)], system: [], expected: []),
+        Case(
+            name: "2-finger double-click on the Whole Pad", rules: [rule("Double", 2, .doubleClick)], system: [],
+            expected: [.init(kind: .twoFingerClickWholePad, severity: .warning, rule: "Double")]),
+        Case(
+            name: "click and double-click pair", rules: [rule("Click", 3, .click), rule("Double", 3, .doubleClick)],
+            system: [], expected: [.init(kind: .clickDoubleClickPair, severity: .info, rule: "Click")]),
+        Case(
+            name: "tap and click on the same fingers don't conflict",
+            rules: [rule("Tap", 3, .tap), rule("Click", 3, .click)], system: [], expected: []),
+        Case(
             name: "identical trigger and scope", rules: [rule("A", 3, .tap), rule("B", 3, .tap)], system: [],
             expected: [.init(kind: .identicalTrigger, severity: .error, rule: "B")]),
         Case(

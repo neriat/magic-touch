@@ -100,15 +100,28 @@ public struct MTRecording: Sendable, Hashable {
     public var frames: [TouchFrame]
     /// The context entries, in file order.
     public var contexts: [MTRecContext]
+    /// The physical presses and releases (docs/04 §14), in file order.
+    public var buttons: [ButtonEvent]
     /// The footer, or nil if the recording was cut off.
     public var footer: MTRecFooter?
 
     /// Creates a recording.
-    public init(header: MTRecHeader, frames: [TouchFrame], contexts: [MTRecContext] = [], footer: MTRecFooter?) {
+    public init(
+        header: MTRecHeader, frames: [TouchFrame], contexts: [MTRecContext] = [], buttons: [ButtonEvent] = [],
+        footer: MTRecFooter?
+    ) {
         self.header = header
         self.frames = frames
         self.contexts = contexts
+        self.buttons = buttons
         self.footer = footer
+    }
+
+    /// The frames and the presses in time order, for the engine.
+    public var inputs: [EngineInput] {
+        (frames.map(EngineInput.frame) + buttons.map(EngineInput.button)).enumerated()
+            .sorted { ($0.element.timestamp, $0.offset) < ($1.element.timestamp, $1.offset) }
+            .map(\.element)
     }
 
     /// Seconds between the first and the last frame.
@@ -205,6 +218,13 @@ enum MTRecLine {
         var type = "context"
         var t: Double
         var frontmost: String?
+    }
+
+    struct Button: Codable {
+        var type = "button"
+        var t: Double
+        var phase: ButtonEvent.Phase
+        var button: ButtonEvent.Button
     }
 
     struct Footer: Codable {

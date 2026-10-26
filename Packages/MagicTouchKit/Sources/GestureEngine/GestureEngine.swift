@@ -24,6 +24,8 @@ public actor GestureEngine {
     private var timeOffset: Double = 0
     /// The keyboard tap's last key press (uptime seconds), for "ignore after typing".
     private let keyActivity: KeyActivityCell?
+    /// The event tap's presses and releases (uptime seconds), for click gestures (docs/04 §14).
+    private var buttonActivity: ButtonActivityReader?
 
     /// Runs the actor on ``queue``.
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
@@ -43,14 +45,18 @@ public actor GestureEngine {
     ///   - claimState: Where the engine publishes its claim; a new cell by default.
     ///   - keyActivity: The keyboard tap's last key press (docs/09 §5). Read at every frame and
     ///     converted to the frame timebase; requires a clock in uptime seconds (the default).
+    ///   - buttonActivity: The event tap's physical presses and releases (docs/04 §14). Read at
+    ///     every frame and tick and converted to the frame timebase like `keyActivity`.
     public init(
         clock: any EngineClock = .monotonic,
         executorQueue: DispatchSerialQueue = DispatchSerialQueue(
             label: "com.magictouch.engine", qos: .userInteractive),
-        autoTick: Bool = true, claimState: ClaimStateCell = ClaimStateCell(), keyActivity: KeyActivityCell? = nil
+        autoTick: Bool = true, claimState: ClaimStateCell = ClaimStateCell(), keyActivity: KeyActivityCell? = nil,
+        buttonActivity: ButtonActivityCell? = nil
     ) {
         self.clock = clock
         self.keyActivity = keyActivity
+        self.buttonActivity = buttonActivity.map(ButtonActivityReader.init(cell:))
         self.queue = executorQueue
         self.autoTick = autoTick
         self.claimState = claimState
@@ -99,8 +105,29 @@ public actor GestureEngine {
     public func process(_ frame: TouchFrame) -> [EngineOutput] {
         timeOffset = frame.timestamp - clock.now
         if let typed = keyActivity?.lastKeyDown { core.noteKeyDown(typed + timeOffset) }
+        drainButtons()
         core.process(frame)
         return publish()
+    }
+
+    /// Processes a physical press or release (frame timebase) and returns what it produced.
+    /// Used by tests, `mtctl simulate` and replay; the live app reads the event tap's
+    /// ``ButtonActivityCell`` instead.
+    @discardableResult
+    public func process(_ button: ButtonEvent) -> [EngineOutput] {
+        core.process(button)
+        return publish()
+    }
+
+    /// Feeds the presses and releases the event tap recorded since the last read.
+    private func drainButtons() {
+        guard var reader = buttonActivity else { return }
+        let events = reader.drain()
+        buttonActivity = reader
+        for var event in events {
+            event.timestamp += timeOffset
+            core.process(event)
+        }
     }
 
     /// Processes `frames` like ``process(_:)``, ticking every `tickInterval` seconds between
@@ -138,6 +165,7 @@ public actor GestureEngine {
     /// Advances timers to `now` (frame timebase) and returns what it produced.
     @discardableResult
     public func tick(now: Double) -> [EngineOutput] {
+        drainButtons()
         core.tick(now: now)
         return publish()
     }
@@ -162,6 +190,7 @@ public actor GestureEngine {
         while core.needsTicks && !Task.isCancelled {
             try? await Task.sleep(for: Self.tickInterval)
             guard !Task.isCancelled else { break }
+            drainButtons()
             core.tick(now: now)
             for output in core.drainOutputs() { continuation.yield(output) }
         }

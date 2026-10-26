@@ -59,6 +59,8 @@ public final class MagicTouchRuntime {
     @ObservationIgnored public let deviceManager: DeviceManager?
     /// The keyboard tap for "ignore after typing" (app only, docs/09 §5).
     @ObservationIgnored public let keyMonitor: KeyActivityMonitor?
+    /// The listen-only press tap of `mtctl listen` (``Options/listensForPresses``).
+    @ObservationIgnored public let pressMonitor: PressMonitor?
     /// Why the engine is held without the user pausing it: sleep, fast user switching, screen
     /// lock (docs/09 §6).
     public internal(set) var suspensions: Set<Suspension> = []
@@ -123,7 +125,11 @@ public final class MagicTouchRuntime {
             url: options.configURL, allowsWriting: options.allowsConfigWrites, environment: environment)
         let claimCell = options.claimCell ?? ClaimStateCell()
         let keyCell = KeyActivityCell()
+        let buttonCell = ButtonActivityCell()
         keyMonitor = options.suppressesEvents ? KeyActivityMonitor(cell: keyCell, marker: MagicTouchMarker) : nil
+        pressMonitor =
+            options.listensForPresses && !options.suppressesEvents
+            ? PressMonitor(cell: buttonCell, marker: MagicTouchMarker) : nil
         switch options.source {
         case .manual:
             let clock = ManualClock(start: 0)
@@ -133,19 +139,19 @@ public final class MagicTouchRuntime {
             deviceManager = nil
         case .live:
             manualClock = nil
-            engine = GestureEngine(claimState: claimCell, keyActivity: keyCell)
+            engine = GestureEngine(claimState: claimCell, keyActivity: keyCell, buttonActivity: buttonCell)
             let manager = DeviceManager(provider: MultitouchBridge.shared)
             touchSource = manager
             deviceManager = manager
         case .touchSource(let source):
             manualClock = nil
-            engine = GestureEngine(claimState: claimCell, keyActivity: keyCell)
+            engine = GestureEngine(claimState: claimCell, keyActivity: keyCell, buttonActivity: buttonCell)
             touchSource = source
             deviceManager = nil
         }
         if options.suppressesEvents {
             let debugClaim = debugClaim
-            suppressor = EventSuppressor(marker: MagicTouchMarker) {
+            suppressor = EventSuppressor(marker: MagicTouchMarker, buttonActivity: buttonCell) {
                 claimCell.loadPacked() | debugClaim.loadPacked()
             }
         } else {
@@ -192,6 +198,7 @@ public final class MagicTouchRuntime {
         frontmost.start()
 
         await pushContextNow()
+        pressMonitor?.start()
         if let touchSource {
             let frames = touchSource.hub.frames()
             await engine.start(frames: frames)
@@ -214,6 +221,7 @@ public final class MagicTouchRuntime {
         pauseTask?.cancel()
         wakeCheckTask?.cancel()
         keyMonitor?.stop()
+        pressMonitor?.stop()
         config.stopWatching()
         frontmost.stop()
         deviceMonitor?.stop()
@@ -274,24 +282,32 @@ public final class MagicTouchRuntime {
     /// ``Options/execute`` is set. Ticks every 16 ms between frames and for `drain` seconds after
     /// the last one. With `speed` > 0, waits between frames (1 = real time).
     public func play(_ frames: [TouchFrame], drain: Double = 1.0, speed: Double = 0) async {
+        await play(inputs: frames.map(EngineInput.frame), drain: drain, speed: speed)
+    }
+
+    /// Plays frames and physical presses (docs/04 §14) like ``play(_:drain:speed:)``.
+    public func play(inputs: [EngineInput], drain: Double = 1.0, speed: Double = 0) async {
         guard let clock = manualClock else { return }
         let tick = 0.016
         var last: Double?
-        for frame in frames {
+        for input in inputs {
             if let start = last {
                 var time = start + tick
-                while time < frame.timestamp - 1e-9 {
+                while time < input.timestamp - 1e-9 {
                     clock.set(time)
                     await handle(await engine.tick(now: time))
                     time += tick
                 }
-                if speed > 0, frame.timestamp > start {
-                    try? await Task.sleep(for: .seconds((frame.timestamp - start) / speed))
+                if speed > 0, input.timestamp > start {
+                    try? await Task.sleep(for: .seconds((input.timestamp - start) / speed))
                 }
             }
-            clock.set(frame.timestamp)
-            await handle(await engine.process(frame))
-            last = frame.timestamp
+            clock.set(input.timestamp)
+            switch input {
+            case .frame(let frame): await handle(await engine.process(frame))
+            case .button(let event): await handle(await engine.process(event))
+            }
+            last = input.timestamp
         }
         if let end = last {
             var time = end + tick

@@ -151,6 +151,16 @@ struct EngineCore {
             emitSnapshot(of: device)
         }
         devices[frame.deviceID] = device
+        publishClickArmed()
+    }
+
+    /// Processes a physical press or release (docs/04 §14).
+    mutating func process(_ button: ButtonEvent) {
+        switch button.phase {
+        case .down: press(at: button.timestamp)
+        case .up: release(at: button.timestamp)
+        }
+        publishClickArmed()
     }
 
     /// Advances timers: settling, long-press, deferrals, claim clearing and session timeouts.
@@ -162,6 +172,7 @@ struct EngineCore {
             emitSnapshot(of: device)
             devices[id] = device
         }
+        publishClickArmed()
     }
 
     // MARK: - Sessions
@@ -181,6 +192,7 @@ struct EngineCore {
         device.excluded = []
         device.tapSelectionCount = 0
         device.claimedEarly = false
+        device.pressClaimed = false
         emit(.sessionBegan, session: session.id, device: deviceID, at: now)
     }
 
@@ -210,6 +222,10 @@ struct EngineCore {
             selectCandidates(&device, previousCount: 0)
         }
         if session.maxFingerCount != device.tapSelectionCount { selectTapCandidates(&device) }
+        if let last = device.session?.presses.indices.last, device.session?.presses[last].isHeld == true {
+            // The fingers lifted: the press is over.
+            device.session?.presses[last].upTime = now
+        }
         endRecognizers(&device, now: now)
         arbitrate(&device, now: now)
         finishSession(&device, now: now)

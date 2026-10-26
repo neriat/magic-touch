@@ -41,9 +41,9 @@ Helpers:
 - `.jitter(amplitude:)` (adds noise)
 - `.palm(at:)`
 - `.press(button:)` and `.release()` (M7): a physical press and release at the current time, for click gestures ([04 §14](04-gesture-engine.md#14-physical-clicks-m7))
-- `.click(fingers:at:hold:)` and `.doubleClick(fingers:at:gap:)` (M7): fingers down, press, release, lift
+- `.click(fingers:at:hold:spacing:button:)` and `.doubleClick(fingers:at:hold:gap:spacing:)` (M7): fingers down, press, release, lift
 
-Scripts with presses produce `[EngineInput]` (`.frame(TouchFrame)` or `.button(ButtonEvent)`, in time order) through `.inputs()`. `.frames()` still returns only the frames. `EngineHarness.run` accepts either.
+Scripts with presses produce `[EngineInput]` (`.frame(TouchFrame)` or `.button(ButtonEvent)`, in time order) through `.inputs()`; `.buttonEvents()` lists the presses. `.frames()` still returns only the frames. `EngineHarness.run` takes frames, a script or inputs.
 
 `EngineHarness` uses a `ManualClock`, ticks the engine between frames, and collects outputs.
 

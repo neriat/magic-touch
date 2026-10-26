@@ -4,11 +4,12 @@ import Foundation
 
 /// The gesture types the editor offers, grouped by family (docs/07 §3.2).
 public enum GestureKind: String, CaseIterable, Identifiable, Sendable {
-    case tap, doubleTap, longPress, tipTap, swipe, edgeSwipe, slide, pinch, rotate
+    case tap, doubleTap, longPress, tipTap, click, doubleClick, longClick, swipe, edgeSwipe, slide, pinch, rotate
 
     /// A gesture family, a section of the gesture menu.
     public enum Family: String, CaseIterable, Identifiable, Sendable {
         case taps = "Taps"
+        case clicks = "Clicks"
         case swipes = "Swipes"
         case continuous = "Continuous"
 
@@ -26,6 +27,7 @@ public enum GestureKind: String, CaseIterable, Identifiable, Sendable {
     public var family: Family {
         switch self {
         case .tap, .doubleTap, .longPress, .tipTap: .taps
+        case .click, .doubleClick, .longClick: .clicks
         case .swipe, .edgeSwipe: .swipes
         case .slide, .pinch, .rotate: .continuous
         }
@@ -38,6 +40,9 @@ public enum GestureKind: String, CaseIterable, Identifiable, Sendable {
         case .doubleTap: "Double Tap"
         case .longPress: "Long Press"
         case .tipTap: "Tip Tap"
+        case .click: "Click"
+        case .doubleClick: "Double Click"
+        case .longClick: "Long Click"
         case .swipe: "Swipe"
         case .edgeSwipe: "Edge Swipe"
         case .slide: "Slide"
@@ -47,12 +52,15 @@ public enum GestureKind: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// The kind of `gesture`, or `nil` for an unsupported one.
-    public init?(_ gesture: Gesture) {
+    public init?(_ gesture: Gesture) {  // swiftlint:disable:this cyclomatic_complexity
         switch gesture {
         case .tap: self = .tap
         case .doubleTap: self = .doubleTap
         case .longPress: self = .longPress
         case .tipTap: self = .tipTap
+        case .click: self = .click
+        case .doubleClick: self = .doubleClick
+        case .longClick: self = .longClick
         case .swipe: self = .swipe
         case .edgeSwipe: self = .edgeSwipe
         case .slide: self = .slide
@@ -72,6 +80,9 @@ public enum GestureKind: String, CaseIterable, Identifiable, Sendable {
         case .doubleTap: return .doubleTap
         case .longPress: return .longPress(repeatIntervalMs: nil)
         case .tipTap: return .tipTap(side: .right)
+        case .click: return .click
+        case .doubleClick: return .doubleClick
+        case .longClick: return .longClick(repeatIntervalMs: nil)
         case .swipe: return .swipe(direction: direction)
         case .edgeSwipe:
             let edge = EdgeDirections.edge(awayFrom: direction)

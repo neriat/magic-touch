@@ -2,6 +2,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import Synchronization
+import TouchCore
 
 /// The active event tap that swallows the system's handling of touches a rule owns (docs/09 §3).
 ///
@@ -76,6 +77,7 @@ public final class EventSuppressor: @unchecked Sendable {
 
     private let marker: Int64
     private let claimSource: @Sendable () -> UInt64
+    private let buttonActivity: ButtonActivityCell?
     private let stateLock = Mutex<State>(.notStarted)
     private let scrollCount = Atomic<Int>(0)
     private let momentumCount = Atomic<Int>(0)
@@ -94,10 +96,15 @@ public final class EventSuppressor: @unchecked Sendable {
     ///
     /// - Parameters:
     ///   - marker: The `eventSourceUserData` of Magic Touch's own events; they always pass.
+    ///   - buttonActivity: Where every unmarked left or right mouse down and up is recorded, the
+    ///     physical presses of click gestures (docs/04 §14).
     ///   - claimSource: Returns the packed claim (`ClaimState.packed`). Called on every event,
     ///     so it must be one atomic load.
-    public init(marker: Int64, claimSource: @escaping @Sendable () -> UInt64) {
+    public init(
+        marker: Int64, buttonActivity: ButtonActivityCell? = nil, claimSource: @escaping @Sendable () -> UInt64
+    ) {
         self.marker = marker
+        self.buttonActivity = buttonActivity
         self.claimSource = claimSource
     }
 
@@ -213,6 +220,20 @@ public final class EventSuppressor: @unchecked Sendable {
         activityNanos.store(clock_gettime_nsec_np(CLOCK_UPTIME_RAW), ordering: .relaxed)
     }
 
+    /// Records an unmarked left or right down or up for click gestures (docs/04 §14): one clock
+    /// read and one atomic store.
+    private func notePress(_ event: TapEvent) {
+        guard !event.marked, let buttonActivity else { return }
+        switch event.kind {
+        case .mouseDown(let button) where button < 2:
+            buttonActivity.recordNow(.down, button: button == 0 ? .primary : .secondary)
+        case .mouseUp(let button) where button < 2:
+            buttonActivity.recordNow(.up, button: button == 0 ? .primary : .secondary)
+        default:
+            break
+        }
+    }
+
     /// Runs the callback body on `event` without a tap and returns whether it swallowed it.
     /// For `mtctl bench` only (docs/11 §6); call it from one thread and never on a started
     /// suppressor.
@@ -236,6 +257,7 @@ public final class EventSuppressor: @unchecked Sendable {
             tapEvent.momentumPhase = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
         }
         noteActivity(tapEvent)
+        notePress(tapEvent)
         var leaked = 0
         let outcome = policy.decide(tapEvent, claim: SuppressionClaim(packed: claimSource()), leaked: &leaked)
         if leaked > 0 { leakCount.add(leaked, ordering: .relaxed) }

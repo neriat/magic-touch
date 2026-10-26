@@ -271,19 +271,21 @@ Recording captures raw frames, so engine bugs can be reproduced exactly and fixt
 
 Click gestures ([04 §14](04-gesture-engine.md#14-physical-clicks-m7)) are tested the same way as every other gesture. `simulate` feeds presses to the engine directly. A real swallowed press is checked separately with `probe click`.
 
-- **Simulate phrases:** `3-finger click`, `2-finger double click`, `1-finger long click` (also `doubleclick`, `long-click`), with `--zone`, `--at` and `--frontmost` as usual. A click holds the press 80 ms, a double click leaves 150 ms between the presses with the fingers down, and a long click holds `longClickDuration` + 100 ms. `--hold ms` overrides the press time. Output lines add `PRESS` and `RELEASE`, and JSON adds `press`/`release` objects.
-- **Simulate via the app:** `simulate "3-finger click" --via-app --hold 1500` plays the fingers in the running Debug app and keeps the session armed (`clickArmed`) for the hold **without** pressing. `eventTap.debugSimulation` reports `armed`. The debug claim is ORed into the tap's claim, as for scroll (§9).
-- **Doctor:** a "Click gestures" line: the number of enabled click rules, whether the event tap is live (the presses come from it), and the conflict errors for 1-finger Whole Pad click rules. `--json` adds `clickGestures {rules, tap}`.
-- **Status file:** `suppression.clicks` also counts swallowed presses. `eventTap.debugSimulation` gains `armed`.
+- **Simulate phrases:** `3-finger click`, `2-finger double click`, `1-finger long click` (also `double-click`, `doubleclick`, `long-click`, `longclick`), with `--zone`, `--at` and `--frontmost` as usual. The fingers rest 50 ms, then a click holds the press 80 ms, a double click leaves 150 ms between the release and the second press with the fingers down, and a long click holds 600 ms (the default 500 ms plus 100 ms). `--press 900ms` sets the press time (click gestures only); `--hold` keeps its meaning, extra rest after landing, before the press. Output lines add `▼ PRESS with N finger(s)` and `▲ RELEASE after N ms`, and JSON adds `press` (`fingers`) and `release` (`heldMs`) objects.
+- **Simulate via the app:** `simulate "3-finger click" --via-app --hold 2500ms` plays the gesture in the running Debug app. While the fingers rest, a click rule is armed (`clickArmed`) and `eventTap.debugSimulation` reports `armed`; a real press then is swallowed by the app's tap. The press of the script itself goes to the debug engine only. The debug claim is ORed into the tap's claim, as for scroll (§9). The debug URL carries `press=ms` for `--press`.
+- **Doctor:** a "Click gestures" check (`id` `clickGestures`) when the config has enabled click rules: how many, and whether the app's event tap runs (the presses come from it; a warning when it doesn't). The conflict errors for 1-finger Whole Pad click rules appear with the other conflicts.
+- **Status file:** `suppression.clicks` also counts swallowed presses and releases. `eventTap.debugSimulation` gains `armed`.
+- **listen and dump:** both install a listen-only tap on left and right mouse down/up (`PressMonitor`) when the terminal has Accessibility; otherwise they print a note and run without presses. `dump` prints `t=… PRESS primary` / `RELEASE` lines (JSON: `{"type":"button",…}`), and `--record` writes them as `button` lines (§10).
 
-M7 cases (`scripts/e2e-config.json` gains a 3-finger click → middle click rule, a 2-finger double click @Top Right → shell marker and a 1-finger long click @Bottom Left → AppleScript marker):
+M7 cases (`scripts/e2e-config.json` gains "Click Middle" (3-finger click → middle click), "Double Click Marker" (2-finger double click @Top-Right Corner → shell marker) and "Long Click Marker" (1-finger long click @Bottom-Left Corner → AppleScript marker)):
 ```
-click-middle        3-finger click                → watch-events: otherMouseDown/Up button=2
-double-click-marker 2-finger double click @Top Right → /tmp/mt-e2e-<id> exists
-long-click-marker   1-finger long click @Bottom Left → marker file exists
-click-tap-split     3-finger tap                  → "Middle Click" (tap rule) fires, the click rule does not
-click-suppression   simulate --via-app "3-finger click" --hold 1500 while probe click posts a press
-                    → watch-events sees no [TEST] down/up during the arm, suppression.clicks +1;
-                      a probe click after the hold passes (seen with [TEST])
-no-fire-click-drag  3-finger click with 6% movement while pressed → nothing fires (exit 3, "moved 6% > 3% while pressed")
+click-middle        3-finger click                      → watch-events: otherMouseDown/Up button=2
+double-click-marker 2-finger double click @Top-Right    → $MT_E2E_DIR/double-click-marker exists
+long-click-marker   1-finger long click @Bottom-Left    → $MT_E2E_DIR/long-click-marker exists
+click-tap-split     3-finger tap                        → "Middle Click" fires; "Click Middle": notClicked
+no-fire-click-held  3-finger click --press 700ms        → nothing fires (exit 3), "Click Middle": tooSlow
+click-suppression   simulate --via-app "3-finger click" --hold 2500ms; once the status says armed,
+                    probe click posts a test press → watch-events sees no [TEST] press, suppression.clicks +2
+                    (press and release); a probe click after the session is seen with [TEST]
 ```
+A click-drag (movement while pressed) is covered by the engine tests; the phrases have no drag.
