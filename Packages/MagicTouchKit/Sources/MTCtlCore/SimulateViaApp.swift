@@ -31,7 +31,7 @@ extension SimulateCommand {
             let status = try runningDebugApp()
             let request = DebugSimulationRequest(
                 phrase: options.phrase, start: SIMD2(start.0, start.1), holdMs: options.holdMs, device: options.device,
-                configPath: configURL.path, frontmost: options.frontmost)
+                configPath: configURL.path, frontmost: options.frontmost, pressMs: options.pressMs)
             guard let url = request.url else { throw CommandFailure("could not build the debug URL") }
             let sentAt = Date()
             let configuration = NSWorkspace.OpenConfiguration()
@@ -53,7 +53,7 @@ extension SimulateCommand {
                 guard let current = try? RuntimeStatus.read(), current.updatedAt >= sentAt.addingTimeInterval(-1),
                     let state = current.eventTap.debugSimulation
                 else { continue }
-                if state == "running" || state == "claimed" { pickedUp = true }
+                if state == "running" || state == "armed" || state == "claimed" { pickedUp = true }
                 guard pickedUp, state != last else { continue }
                 last = state
                 if options.json {

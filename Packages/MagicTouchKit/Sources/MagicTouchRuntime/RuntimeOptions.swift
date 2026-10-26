@@ -51,6 +51,9 @@ extension MagicTouchRuntime {
         /// Publish the engine's claim into this cell instead of a new one (the app's debug
         /// simulation, docs/13 §9).
         public var claimCell: ClaimStateCell?
+        /// Read physical presses with a listen-only tap (`mtctl listen`, docs/13 §12). The app's
+        /// event tap records them itself.
+        public var listensForPresses = false
         /// Reads the built-in trackpad gestures for the conflict analysis (docs/09 §4). Tests
         /// pass a fixed list, so results don't depend on the machine's settings.
         public var systemGestures: @Sendable () -> [SystemGesture] = { SystemGestureReader.read() }

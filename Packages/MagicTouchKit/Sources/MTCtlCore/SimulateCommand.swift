@@ -21,6 +21,8 @@ enum SimulateCommand {
         var staggerMs: Double = 0
         var device: TouchScript.Device = .builtIn16
         var holdMs: Double = 0
+        /// How long a click keeps the pad pressed (`--press`); `nil` for the default.
+        var pressMs: Double?
         var execute = false
         var json = false
         var viaApp = false
@@ -30,7 +32,7 @@ enum SimulateCommand {
                 && lhs.zone == rhs.zone && lhs.configPath == rhs.configPath && lhs.frontmost == rhs.frontmost
                 && lhs.jitter == rhs.jitter && lhs.staggerMs == rhs.staggerMs && lhs.device == rhs.device
                 && lhs.execute == rhs.execute && lhs.json == rhs.json && lhs.holdMs == rhs.holdMs
-                && lhs.viaApp == rhs.viaApp
+                && lhs.pressMs == rhs.pressMs && lhs.viaApp == rhs.viaApp
         }
     }
 
@@ -38,7 +40,8 @@ enum SimulateCommand {
     static func parse(_ arguments: [String]) throws(CommandFailure) -> Options {
         let parsed = try ParsedArguments.parse(
             arguments, flags: ["execute", "json", "via-app"],
-            options: ["at", "zone", "config", "frontmost", "jitter", "stagger", "device", "hold"], maxPositionals: 1)
+            options: ["at", "zone", "config", "frontmost", "jitter", "stagger", "device", "hold", "press"],
+            maxPositionals: 1)
         guard let text = parsed.positionals.first else {
             throw CommandFailure("pass a gesture, such as mtctl simulate \"3-finger tap\"")
         }
@@ -63,6 +66,7 @@ enum SimulateCommand {
         if let stagger = parsed.value("stagger") { options.staggerMs = try ParsedArguments.duration(stagger) * 1000 }
         if let device = parsed.value("device") { options.device = try parseDevice(device) }
         if let hold = parsed.value("hold") { options.holdMs = try ParsedArguments.duration(hold) * 1000 }
+        options.pressMs = try pressMs(parsed.value("press"), for: phrase)
         options.viaApp = parsed.has("via-app")
         options.execute = parsed.has("execute")
         if options.viaApp && options.execute {
@@ -70,6 +74,15 @@ enum SimulateCommand {
         }
         options.json = parsed.has("json")
         return options
+    }
+
+    /// `--press`: how long a click keeps the pad pressed. Only click gestures take it.
+    static func pressMs(_ text: String?, for phrase: GesturePhrase) throws(CommandFailure) -> Double? {
+        guard let text else { return nil }
+        switch phrase.motion {
+        case .click, .doubleClick, .longClick: return try ParsedArguments.duration(text) * 1000
+        default: throw CommandFailure("--press is for click gestures (click, double click, long click)")
+        }
     }
 
     static func parseDevice(_ name: String) throws(CommandFailure) -> TouchScript.Device {
@@ -107,16 +120,16 @@ enum SimulateCommand {
             return try await ViaApp.run(options, start: start, configURL: url)
         }
         await runtime.setDeviceTraits([1: options.device.traits])
-        let frames = options.phrase.script(
+        let script = options.phrase.script(
             start: start,
             options: .init(
-                jitter: options.jitter, staggerMs: options.staggerMs, device: options.device, holdMs: options.holdMs)
-        ).frames()
+                jitter: options.jitter, staggerMs: options.staggerMs, device: options.device, holdMs: options.holdMs,
+                pressMs: options.pressMs))
         let profiles = runtime.profileActivity
         if options.json {
             var object: [String: Any] = [
                 "event": "simulate", "gesture": options.phrase.summary, "start": [start.0, start.1],
-                "frames": frames.count, "execute": options.execute, "config": url.path,
+                "frames": script.frames().count, "execute": options.execute, "config": url.path,
                 "frontmost": profiles.app ?? "", "profiles": profiles.active,
             ]
             if let disabledBy = profiles.disabledBy { object["disabledBy"] = disabledBy }
@@ -125,11 +138,11 @@ enum SimulateCommand {
             let place = options.zone.map { " in \($0)" } ?? ""
             print(
                 "simulating \"\(options.phrase.summary)\"\(place) at (\(format(start.0)), \(format(start.1))), "
-                    + "\(frames.count) frames, config \(url.path)\(options.execute ? "" : " — dry run")")
+                    + "\(script.frames().count) frames, config \(url.path)\(options.execute ? "" : " — dry run")")
             print("frontmost \(profiles.app ?? "unknown"), profiles: \(profiles.summary)")
         }
         runtime.onEvent = { printer.handle($0) }
-        await runtime.play(frames)
+        await runtime.play(inputs: script.inputs())
         printer.printSummary()
         runtime.stop()
         return printer.fired > 0 ? .success : .nothingFired
@@ -207,7 +220,7 @@ enum ReplayCommand {
                 "replaying \(path): \(recording.frames.count) frames, \(String(format: "%.1f", recording.duration)) s")
         }
         runtime.onEvent = { printer.handle($0) }
-        await runtime.play(recording.frames, speed: speed)
+        await runtime.play(inputs: recording.inputs, speed: speed)
         printer.printSummary()
         runtime.stop()
         return printer.fired > 0 ? .success : .nothingFired

@@ -51,25 +51,42 @@ public struct EngineHarness: Sendable {
 
     /// Runs `frames` and ticks for `drain` seconds after the last one.
     public func run(_ frames: [TouchFrame], drain: Double = 1.0) async -> EngineResult {
-        let clock = ManualClock(start: frames.first?.timestamp ?? 0)
+        await run(inputs: frames.map(EngineInput.frame), drain: drain)
+    }
+
+    /// Runs a script's frames and presses (``TouchScript/inputs()``) and ticks for `drain`
+    /// seconds after the last one.
+    public func run(_ script: TouchScript, drain: Double = 1.0) async -> EngineResult {
+        await run(inputs: script.inputs(), drain: drain)
+    }
+
+    /// Runs frames and presses in order, ticking every 16 ms between them, and ticks for
+    /// `drain` seconds after the last one.
+    public func run(inputs: [EngineInput], drain: Double = 1.0) async -> EngineResult {
+        let clock = ManualClock(start: inputs.first?.timestamp ?? 0)
         let engine = GestureEngine(clock: clock, autoTick: false)
         await engine.update(ruleSet: CompiledRuleSet(config: config))
         await engine.update(context: context)
         var result = EngineResult()
         let tick = EngineHarness.tickInterval
         var last: Double?
-        for frame in frames {
+        for input in inputs {
             if let start = last {
                 var time = start + tick
-                while time < frame.timestamp - 1e-9 {
+                while time < input.timestamp - 1e-9 {
                     clock.set(time)
                     result.record(await engine.tick(now: time), claim: engine.claimState.load(), at: time)
                     time += tick
                 }
             }
-            clock.set(frame.timestamp)
-            result.record(await engine.process(frame), claim: engine.claimState.load(), at: frame.timestamp)
-            last = frame.timestamp
+            clock.set(input.timestamp)
+            switch input {
+            case .frame(let frame):
+                result.record(await engine.process(frame), claim: engine.claimState.load(), at: frame.timestamp)
+            case .button(let event):
+                result.record(await engine.process(event), claim: engine.claimState.load(), at: event.timestamp)
+            }
+            last = input.timestamp
         }
         if let end = last {
             var time = end + tick

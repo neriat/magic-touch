@@ -206,7 +206,20 @@ struct GestureParameters: View {
                     LabeledContent("Repeat every", value: "\(interval) ms")
                 }
             }
-        case .tap, .doubleTap, .unsupported:
+        case .longClick(let interval):
+            Toggle(
+                "Repeat while held",
+                isOn: Binding(get: { interval != nil }, set: { gesture = .longClick(repeatIntervalMs: $0 ? 300 : nil) })
+            )
+            if let interval {
+                Stepper(
+                    value: Binding(get: { interval }, set: { gesture = .longClick(repeatIntervalMs: $0) }),
+                    in: 50...5000, step: 50
+                ) {
+                    LabeledContent("Repeat every", value: "\(interval) ms")
+                }
+            }
+        case .tap, .doubleTap, .click, .doubleClick, .unsupported:
             EmptyView()
         }
     }

@@ -84,6 +84,7 @@ Feeds a recording through the engine and prints the outputs, in the same format 
 ### `mtctl listen [--execute] [--force] [--raw] [--duration 10] [--config path]`
 - Runs the live trackpad through the engine and prints sessions and outcomes as they happen. This is the v1.0 answer to "why didn't my gesture fire?".
 - `--raw` also prints frames, like `dump`.
+- From M7 it also installs a listen-only tap on left and right mouse down/up, so physical presses reach the engine and click gestures can be tried live (§12). Without the terminal's Accessibility grant it prints a warning and runs without presses.
 
 ### `mtctl doctor [--json] [--quick] [--fix] [--export path.zip]`
 Prints a status report. Each line has a ✔/⚠/✘ status and a fix hint:
@@ -109,12 +110,13 @@ Prints a status report. Each line has a ✔/⚠/✘ status and a fix hint:
 - `--swallow` makes the tap **drop** the marked events after printing them: they are observed but never reach an app. `scripts/e2e.sh` uses it so a test middle click or ⌘W never lands in the user's windows. Only marked events are dropped; the user's own input passes through.
 - Used as an effect probe: it proves a click or key action really reached the system event stream. The tap needs Accessibility for the terminal (exit code 4 otherwise).
 
-### `mtctl probe window|frontmost|running|quit|scroll`
+### `mtctl probe window|frontmost|running|quit|scroll|click`
 Small effect probes for `scripts/e2e.sh` that need no Automation permission (they use the Accessibility API and `NSRunningApplication` instead of System Events):
 - `probe window [--app BUNDLE_ID]` prints the focused window's frame and whether it matches the left half, right half or maximized frame of its screen, as JSON.
 - `probe frontmost` prints the frontmost app's bundle ID; `probe running BUNDLE_ID` exits 0 when it runs.
 - `probe quit BUNDLE_ID [--force]` asks the app to quit and waits 5 s; `--force` then terminates it (only for apps the script launched).
 - `probe scroll [--count 5] [--dy 1] [--interval 50ms]` (M4) posts tiny pixel scroll events that carry the **test marker** `MagicTouchTestMarker` (`0x4D545445`, "MTTE"), not Magic Touch's own marker, so the app's event tap treats them like the user's input. Run it only while `watch-events --swallow` is live: the watcher reports test-marked events with `[TEST]` and drops them too.
+- `probe click [--button left|right] [--hold 80ms]` (M7) posts one down/up pair with the test marker at the current pointer position, so the app's event tap treats it like the user's press. The same rule applies: run it only under `watch-events --swallow`.
 
 ### `mtctl dump [--device N] [--json] [--record out.mtrec] [--duration 10]`
 The M1 `mtdump` tool, moved here unchanged ([03 §6](03-touch-input.md#6-mtctl-dump-formerly-mtdump)). `--record` writes a `.mtrec` file (§10). Like `listen` and `doctor`, it only registers and unregisters frame callbacks and never stops a device ([03 §5.1](03-touch-input.md#51-never-stop-a-shared-device-101)). DEBUG builds accept `--legacy-stop`, a DANGEROUS repro of the pre-1.0.1 `MTDeviceStop` bug.
@@ -234,11 +236,13 @@ Recording captures raw frames, so engine bugs can be reproduced exactly and fixt
 {"type":"header","version":1,"app":"0.1.0","os":"26.1","device":{"id":123,"builtIn":true,"sizeMM":[160,100]},"created":"2026-10-11T12:00:00Z","note":"3-finger tap misfire"}
 {"type":"frame","t":1234.5678,"n":101,"touches":[{"id":3,"p":[0.81,0.42],"v":[0,1.2],"s":0.9,"a":1.57,"ma":12.1,"mi":9.4,"ph":"moved"}]}
 {"type":"context","t":1234.60,"frontmost":"com.apple.Safari"}
+{"type":"button","t":1234.71,"phase":"down","button":"primary"}
 ...
 {"type":"footer","frames":523,"duration":4.1}
 ```
 
 - Frame lines may also carry `"d"` (the device ID, only when it differs from the header's device), and touches may carry `"mm"` (absolute position in mm, omitted when zero), so a round trip is lossless. Readers skip unknown line types and reject a newer `version`.
+- `button` lines (M7) are physical presses and releases ([04 §14](04-gesture-engine.md#14-physical-clicks-m7)). `dump --record` writes them when it can install its listen-only mouse tap (the terminal needs Accessibility); `replay` feeds them to the engine with `process(_ button:)`. Older readers skip them, so `version` stays 1.
 - **Recording:** `mtctl dump --record out.mtrec [--duration N]` writes every frame it prints. It stops after `--duration` seconds or on Ctrl-C.
 - **Replay:** `mtctl replay out.mtrec` (§2) feeds a **separate engine instance**, built from the current config (or `--config`), with the clock driven by frame timestamps. It is a dry run unless `--execute` is given. `--speed` sets the pacing; the result does not depend on it.
 - **Fixtures:** to turn a recording into a test, copy it into `Packages/MagicTouchKit/Tests/Fixtures` with a `.config.json` and an `.expected.json`, which lists the gesture events produced with that config (`UPDATE_FIXTURES=1 swift test` regenerates it). See [11](11-testing-quality.md).
@@ -262,3 +266,26 @@ Recording captures raw frames, so engine bugs can be reproduced exactly and fixt
   - `disable-in-apps`: `simulate "3-finger tap" --frontmost com.example.e2e-game` fires nothing (exit 3; "gestures disabled in com.example.e2e-game").
   - `pause-url`: `open -g -a <running app> 'magictouch://pause?minutes=1'` → the status file shows `paused` and `pausedUntil`, and `simulate "3-finger tap" --via-app` fires nothing (exit 3); `magictouch://resume` → it fires again. The script restores the pause state (also from its exit trap).
   - `safari-via-app`: `--via-app --frontmost com.apple.Safari` fires "Safari Close Tab" inside the app.
+
+## 12. Click gestures (M7)
+
+Click gestures ([04 §14](04-gesture-engine.md#14-physical-clicks-m7)) are tested the same way as every other gesture. `simulate` feeds presses to the engine directly. A real swallowed press is checked separately with `probe click`.
+
+- **Simulate phrases:** `3-finger click`, `2-finger double click`, `1-finger long click` (also `double-click`, `doubleclick`, `long-click`, `longclick`), with `--zone`, `--at` and `--frontmost` as usual. The fingers rest 50 ms, then a click holds the press 80 ms, a double click leaves 150 ms between the release and the second press with the fingers down, and a long click holds 600 ms (the default 500 ms plus 100 ms). `--press 900ms` sets the press time (click gestures only); `--hold` keeps its meaning, extra rest after landing, before the press. Output lines add `▼ PRESS with N finger(s)` and `▲ RELEASE after N ms`, and JSON adds `press` (`fingers`) and `release` (`heldMs`) objects.
+- **Simulate via the app:** `simulate "3-finger click" --via-app --hold 2500ms` plays the gesture in the running Debug app. While the fingers rest, a click rule is armed (`clickArmed`) and `eventTap.debugSimulation` reports `armed`; a real press then is swallowed by the app's tap. The press of the script itself goes to the debug engine only. The debug claim is ORed into the tap's claim, as for scroll (§9). The debug URL carries `press=ms` for `--press`.
+- **Doctor:** a "Click gestures" check (`id` `clickGestures`) when the config has enabled click rules: how many, and whether the app's event tap runs (the presses come from it; a warning when it doesn't). The conflict errors for 1-finger Whole Pad click rules appear with the other conflicts.
+- **Status file:** `suppression.clicks` also counts swallowed presses and releases. `eventTap.debugSimulation` gains `armed`.
+- **listen and dump:** both install a listen-only tap on left and right mouse down/up (`PressMonitor`) when the terminal has Accessibility; otherwise they print a note and run without presses. `dump` prints `t=… PRESS primary` / `RELEASE` lines (JSON: `{"type":"button",…}`), and `--record` writes them as `button` lines (§10).
+
+M7 cases (`scripts/e2e-config.json` gains "Click Middle" (3-finger click → middle click), "Double Click Marker" (2-finger double click @Top-Right Corner → shell marker) and "Long Click Marker" (1-finger long click @Bottom-Left Corner → AppleScript marker)):
+```
+click-middle        3-finger click                      → watch-events: otherMouseDown/Up button=2
+double-click-marker 2-finger double click @Top-Right    → $MT_E2E_DIR/double-click-marker exists
+long-click-marker   1-finger long click @Bottom-Left    → $MT_E2E_DIR/long-click-marker exists
+click-tap-split     3-finger tap                        → "Middle Click" fires; "Click Middle": notClicked
+no-fire-click-held  3-finger click --press 700ms        → nothing fires (exit 3), "Click Middle": tooSlow
+click-suppression   simulate --via-app "3-finger click" --hold 2500ms; once the status says armed,
+                    probe click posts a test press → watch-events sees no [TEST] press, suppression.clicks +2
+                    (press and release); a probe click after the session is seen with [TEST]
+```
+A click-drag (movement while pressed) is covered by the engine tests; the phrases have no drag.

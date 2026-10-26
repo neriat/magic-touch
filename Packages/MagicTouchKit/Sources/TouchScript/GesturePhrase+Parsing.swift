@@ -5,6 +5,7 @@ import Foundation
 extension GesturePhrase {
     // swiftlint:disable:next cyclomatic_complexity
     static func motion(verb: String, rest: [String]) throws(ParseError) -> Motion {
+        if let click = try click(verb: verb, rest: rest) { return click }
         switch verb {
         case "tap":
             try expectEnd(rest, after: verb)
@@ -44,8 +45,30 @@ extension GesturePhrase {
         default:
             throw ParseError(
                 description: "unknown gesture \"\(verb)\"; use tap, double-tap, long-press, swipe, edge-swipe, slide, "
-                    + "pinch, rotate or tip-tap")
+                    + "pinch, rotate, tip-tap, click, double click or long click")
         }
+    }
+
+    /// `click`, `double click` (`double-click`, `doubleclick`) and `long click`, or `nil` for
+    /// another gesture.
+    static func click(verb: String, rest: [String]) throws(ParseError) -> Motion? {
+        var words = rest
+        let motion: Motion
+        let name: String
+        switch verb {
+        case "click": (motion, name) = (.click, "click")
+        case "double-click", "doubleclick": (motion, name) = (.doubleClick, "double click")
+        case "long-click", "longclick": (motion, name) = (.longClick, "long click")
+        case "double" where rest.first == "click":
+            (motion, name) = (.doubleClick, "double click")
+            words.removeFirst()
+        case "long" where rest.first == "click":
+            (motion, name) = (.longClick, "long click")
+            words.removeFirst()
+        default: return nil
+        }
+        try expectEnd(words, after: name)
+        return motion
     }
 
     static func rotate(_ rest: [String]) throws(ParseError) -> Motion {

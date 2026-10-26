@@ -105,7 +105,10 @@ enum BenchCommand {
         guard let profile = config.profiles.first?.id else { return config }
         for index in config.rules.indices { config.rules[index].profileID = profile }
         let gestures: [Gesture] =
-            [.tap, .doubleTap, .longPress(repeatIntervalMs: nil)]
+            [
+                .tap, .doubleTap, .longPress(repeatIntervalMs: nil), .click, .doubleClick,
+                .longClick(repeatIntervalMs: nil),
+            ]
             + Direction.allCases.map { .swipe(direction: $0) }
             + [
                 .slide(axis: .vertical, invert: false), .slide(axis: .horizontal, invert: false),

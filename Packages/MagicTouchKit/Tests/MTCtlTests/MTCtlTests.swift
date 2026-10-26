@@ -50,6 +50,12 @@ import TouchScript
     #expect(try GesturePhrase(parsing: "2 fingers double-tap").motion == .doubleTap)
     #expect(try GesturePhrase(parsing: "2-finger double tap").motion == .doubleTap)
     #expect(try GesturePhrase(parsing: "1-finger long-press").motion == .longPress)
+    #expect(try GesturePhrase(parsing: "3-finger click") == GesturePhrase(fingers: 3, motion: .click))
+    #expect(try GesturePhrase(parsing: "2-finger double click").motion == .doubleClick)
+    #expect(try GesturePhrase(parsing: "2 fingers double-click").motion == .doubleClick)
+    #expect(try GesturePhrase(parsing: "1-finger long click").motion == .longClick)
+    #expect(try GesturePhrase(parsing: "1-finger longclick").motion == .longClick)
+    #expect(GesturePhrase(fingers: 2, motion: .doubleClick).summary == "2-finger double click")
     #expect(try GesturePhrase(parsing: "4-finger swipe up").motion == .swipe(.up))
     #expect(try GesturePhrase(parsing: "4-Finger Swipe Up-Left").motion == .swipe(.upLeft))
     #expect(try GesturePhrase(parsing: "3-finger swipe downright").motion == .swipe(.downRight))
@@ -132,6 +138,27 @@ func badPhrasesFail(_ phrase: String) {
         try SimulateCommand.parse(["3-finger tap", "--at", "0.5,0.5", "--zone", "x"])
     }
     #expect(throws: CommandFailure.self) { try SimulateCommand.parse([]) }
+    #expect(try SimulateCommand.parse(["1-finger long click", "--press", "900ms"]).pressMs == 900)
+    #expect(throws: CommandFailure.self) { try SimulateCommand.parse(["3-finger tap", "--press", "100ms"]) }
+}
+
+@Test func clickPhrasesPressAndRelease() throws {
+    let script = try GesturePhrase(parsing: "3-finger double click").script()
+    #expect(script.buttonEvents().map(\.phase) == [.down, .up, .down, .up])
+    let inputs = script.inputs()
+    #expect(inputs.map(\.timestamp) == inputs.map(\.timestamp).sorted())
+    let long = try GesturePhrase(parsing: "1-finger long click").script(options: .init(pressMs: 900))
+    let held = (long.buttonEvents().last?.timestamp ?? 0) - (long.buttonEvents().first?.timestamp ?? 0)
+    #expect(abs(held - 0.9) < 0.01)
+}
+
+@Test func debugRequestCarriesThePressTime() throws {
+    let request = DebugSimulationRequest(
+        phrase: GesturePhrase(fingers: 3, motion: .click), start: SIMD2(0.5, 0.5), holdMs: 1500, device: .builtIn16,
+        configPath: "/tmp/x.json", pressMs: 120)
+    let url = try #require(request.url)
+    #expect(DebugSimulationRequest(url: url) == request)
+    #expect(request.inputs().contains { if case .button = $0 { true } else { false } })
 }
 
 @Test func simulateStartsAtTheZoneCenter() throws {

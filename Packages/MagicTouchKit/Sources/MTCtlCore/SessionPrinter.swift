@@ -67,7 +67,7 @@ final class SessionPrinter {
         }
     }
 
-    // swiftlint:disable cyclomatic_complexity
+    // swiftlint:disable cyclomatic_complexity function_body_length
     private func handle(_ diagnostic: EngineDiagnostic) {
         switch diagnostic.kind {
         case .sessionBegan:
@@ -118,9 +118,33 @@ final class SessionPrinter {
             if !json { print("  … \(pad(name)) waits for a possible double-tap") }
         case .deferralCancelled(_, let name):
             if !json { print("  ✕ \(pad(name)) dropped: the double-tap won") }
+        case .pressed, .released:
+            handlePress(diagnostic)
         }
     }
-    // swiftlint:enable cyclomatic_complexity
+
+    /// A physical press or release (docs/13 §12).
+    private func handlePress(_ diagnostic: EngineDiagnostic) {
+        let number = diagnostic.sessionID.flatMap { sessionNumbers[$0] } ?? 0
+        switch diagnostic.kind {
+        case .pressed(let fingers):
+            if json {
+                Console.json(["event": "press", "session": number, "fingers": fingers])
+            } else {
+                print("  ▼ PRESS with \(fingers) finger(s)")
+            }
+        case .released(let held):
+            let milliseconds = Int((held * 1000).rounded())
+            if json {
+                Console.json(["event": "release", "session": number, "heldMs": milliseconds])
+            } else {
+                print("  ▲ RELEASE after \(milliseconds) ms")
+            }
+        default:
+            break
+        }
+    }
+    // swiftlint:enable cyclomatic_complexity function_body_length
 
     private func printAction(_ record: TriggerRecord) {
         fired += 1

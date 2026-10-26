@@ -31,6 +31,7 @@ private let allGestures: [Gesture] =
         .pinch(direction: .inward, continuous: false), .pinch(direction: .outward, continuous: true),
         .rotate(direction: .clockwise, continuous: false), .rotate(direction: .counterClockwise, continuous: true),
         .tipTap(side: .left), .tipTap(side: .right),
+        .click, .doubleClick, .longClick(repeatIntervalMs: nil), .longClick(repeatIntervalMs: 200),
     ] + Direction.allCases.map { Gesture.swipe(direction: $0) }
 
 @Test(arguments: allGestures)
@@ -368,4 +369,30 @@ private let exampleConfig = """
     #expect(try roundTrip(value) == value)
     #expect(value.typeName == nil)
     #expect(JSONValue.object(["type": .string("t")]).typeName == "t")
+}
+
+// MARK: - Click gestures (docs/06 §9)
+
+@Test func clickGesturesDecodeFromTheDocumentedJSON() throws {
+    let decoder = JSONDecoder()
+    #expect(try decoder.decode(Gesture.self, from: Data(#"{"type":"click"}"#.utf8)) == .click)
+    #expect(try decoder.decode(Gesture.self, from: Data(#"{"type":"doubleClick"}"#.utf8)) == .doubleClick)
+    #expect(
+        try decoder.decode(Gesture.self, from: Data(#"{"type":"longClick","repeatIntervalMs":150}"#.utf8))
+            == .longClick(repeatIntervalMs: 150))
+    let plain = try decoder.decode(Gesture.self, from: Data(#"{"type":"longClick"}"#.utf8))
+    #expect(plain == .longClick(repeatIntervalMs: nil))
+}
+
+@Test func clickThresholdsDefaultAndOverride() throws {
+    let defaults = Thresholds()
+    #expect(defaults.clickMaxDuration == 0.5 && defaults.clickMaxMovement == 0.03)
+    #expect(defaults.doubleClickInterval == 0.35 && defaults.longClickDuration == 0.5)
+    let decoded = try JSONDecoder().decode(Thresholds.self, from: Data(#"{"doubleClickInterval":0.4}"#.utf8))
+    #expect(decoded.doubleClickInterval == 0.4 && decoded.longClickDuration == 0.5)
+    var overrides = ThresholdOverrides()
+    overrides.longClickDuration = 0.8
+    overrides.clickMaxMovement = 0.05
+    let applied = overrides.applied(to: defaults)
+    #expect(applied.longClickDuration == 0.8 && applied.clickMaxMovement == 0.05 && applied.clickMaxDuration == 0.5)
 }

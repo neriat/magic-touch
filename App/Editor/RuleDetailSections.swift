@@ -136,6 +136,8 @@ struct ThresholdField: Identifiable {
                     id: "longPressDuration", title: "Hold for", keyPath: \.longPressDuration,
                     globalKeyPath: \.longPressDuration, range: 0.2...3, unit: .seconds),
             ]
+        case .click, .doubleClick, .longClick:
+            return clickFields(for: gesture)
         case .swipe, .edgeSwipe:
             var fields = [
                 settle,
@@ -182,6 +184,34 @@ struct ThresholdField: Identifiable {
             ]
         case .unsupported:
             return [settle]
+        }
+    }
+
+    /// The click family's thresholds (docs/04 §5.1).
+    static func clickFields(for gesture: ConfigModel.Gesture) -> [ThresholdField] {
+        let movement = ThresholdField(
+            id: "clickMaxMovement", title: "Movement while pressed", keyPath: \.clickMaxMovement,
+            globalKeyPath: \.clickMaxMovement, range: 0.005...0.1, unit: .percent)
+        let duration = ThresholdField(
+            id: "clickMaxDuration", title: "Longest click", keyPath: \.clickMaxDuration,
+            globalKeyPath: \.clickMaxDuration, range: 0.1...2, unit: .seconds)
+        switch gesture {
+        case .doubleClick:
+            return [
+                settle, duration, movement,
+                ThresholdField(
+                    id: "doubleClickInterval", title: "Gap between clicks", keyPath: \.doubleClickInterval,
+                    globalKeyPath: \.doubleClickInterval, range: 0.1...0.8, unit: .seconds),
+            ]
+        case .longClick:
+            return [
+                settle, movement,
+                ThresholdField(
+                    id: "longClickDuration", title: "Hold for", keyPath: \.longClickDuration,
+                    globalKeyPath: \.longClickDuration, range: 0.2...3, unit: .seconds),
+            ]
+        default:
+            return [settle, duration, movement]
         }
     }
 

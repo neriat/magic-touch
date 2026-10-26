@@ -13,6 +13,9 @@ import TouchCore
 ///     .frames()
 /// ```
 ///
+/// Physical clicks (docs/04 §14) are ``press(button:)`` and ``release()``; a script with
+/// presses is read with ``inputs()``, which interleaves the frames and the presses by time.
+///
 /// Every call returns a new script, so steps chain. Positions are normalized (origin
 /// bottom-left). The first frame is at ``startTime``; each step emits frames
 /// ``frameInterval`` apart.
@@ -63,6 +66,8 @@ public struct TouchScript: Sendable {
     private var contacts: [Contact] = []
     private var nextID: Int32 = 1
     private var output: [TouchFrame] = []
+    private var buttons: [ButtonEvent] = []
+    private var heldButton: ButtonEvent.Button?
     private var staggerInterval: Double = 0
     private var jitterAmplitude: Double = 0
     private var randomState: UInt64 = 0x9E37_79B9_7F4A_7C15
@@ -78,6 +83,17 @@ public struct TouchScript: Sendable {
 
     /// The generated frames.
     public func frames() -> [TouchFrame] { output }
+
+    /// The presses and releases.
+    public func buttonEvents() -> [ButtonEvent] { buttons }
+
+    /// The frames and the presses and releases, in time order (a press right after the frame
+    /// it follows).
+    public func inputs() -> [EngineInput] {
+        (output.map(EngineInput.frame) + buttons.map(EngineInput.button)).enumerated()
+            .sorted { ($0.element.timestamp, $0.offset) < ($1.element.timestamp, $1.offset) }
+            .map(\.element)
+    }
 
     /// The time of the last emitted frame.
     public var currentTime: Double { time }
@@ -239,6 +255,45 @@ public struct TouchScript: Sendable {
     {
         down(fingers: fingers, at: point, spacing: spacing).wait(max(0, duration - frameInterval)).up()
     }
+
+    // MARK: - Physical clicks
+
+    /// Presses the pad (a physical click) just after the current frame (docs/04 §14).
+    public func press(button: ButtonEvent.Button = .primary) -> TouchScript {
+        var script = self
+        script.buttons.append(ButtonEvent(timestamp: script.time + Self.buttonOffset, phase: .down, button: button))
+        script.heldButton = button
+        return script
+    }
+
+    /// Releases the pad just after the current frame.
+    public func release() -> TouchScript {
+        var script = self
+        script.buttons.append(
+            ButtonEvent(timestamp: script.time + Self.buttonOffset, phase: .up, button: script.heldButton ?? .primary))
+        script.heldButton = nil
+        return script
+    }
+
+    /// Fingers down, a press held for `hold`, the release, fingers up: a physical click.
+    public func click(
+        fingers: Int, at point: (Double, Double), hold: Double = 0.08, spacing: Double = 0.05,
+        button: ButtonEvent.Button = .primary
+    ) -> TouchScript {
+        down(fingers: fingers, at: point, spacing: spacing).wait(0.05).press(button: button).wait(hold).release()
+            .wait(0.03).up()
+    }
+
+    /// Fingers down, two clicks `gap` apart (release to press) with the fingers resting, fingers up.
+    public func doubleClick(
+        fingers: Int, at point: (Double, Double), hold: Double = 0.08, gap: Double = 0.15, spacing: Double = 0.05
+    ) -> TouchScript {
+        down(fingers: fingers, at: point, spacing: spacing).wait(0.05).press().wait(hold).release().wait(gap)
+            .press().wait(hold).release().wait(0.03).up()
+    }
+
+    /// Presses land this long after the frame they follow.
+    static let buttonOffset = 0.001
 
     /// Merges the frames of several scripts by timestamp (for device interleaving).
     public static func merge(_ scripts: [TouchScript]) -> [TouchFrame] {

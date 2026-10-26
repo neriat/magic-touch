@@ -182,4 +182,36 @@ struct TrackpadActivityTests {
         #expect(!TapEvent(kind: .mouseDown(button: 0)).isTrackpadActivity)
         #expect(!TapEvent(kind: .gesture, marked: true).isTrackpadActivity)
     }
+
+}
+
+/// Click gestures (docs/04 §14).
+extension SuppressionPolicyTests {
+    static let armed = SuppressionClaim(claimed: false, scroll: false, gestures: false, clicks: false, clickArmed: true)
+
+    @Test func armedPressIsSwallowedWithItsRelease() {
+        let result = Self.run([
+            (TapEvent(kind: .mouseDown(button: 0)), Self.armed),
+            (TapEvent(kind: .mouseUp(button: 0)), .none),  // the arm may already be gone
+            (TapEvent(kind: .mouseDown(button: 1)), Self.armed),
+            (TapEvent(kind: .mouseUp(button: 1)), Self.armed),
+        ])
+        #expect(result.outcomes == [.swallow(.click), .swallow(.click), .swallow(.click), .swallow(.click)])
+    }
+
+    @Test func armedLetsOtherButtonsAndMarkedPressesPass() {
+        let result = Self.run([
+            (TapEvent(kind: .mouseDown(button: 2)), Self.armed),
+            (TapEvent(kind: .mouseUp(button: 2)), Self.armed),
+            (TapEvent(kind: .mouseDown(button: 0), marked: true), Self.armed),
+            (TapEvent(kind: .mouseUp(button: 0), marked: true), Self.armed),
+            (Self.scroll(2), Self.armed),
+        ])
+        #expect(result.outcomes == [.pass, .pass, .pass, .pass, .pass])
+    }
+
+    @Test func clickArmedUnpacksFromBit4() {
+        #expect(SuppressionClaim(packed: 16).clickArmed)
+        #expect(!SuppressionClaim(packed: 16).clicks && !SuppressionClaim(packed: 8).clickArmed)
+    }
 }

@@ -56,10 +56,10 @@ enum ListenCommand {
         }
         let url = configURL(parsed.value("config"))
         let json = parsed.has("json")
-        let runtime = MagicTouchRuntime(
-            options: .init(
-                configURL: url, source: .live, execute: execute, watchConfig: true, emitsEngineOutputs: true),
-            services: .live(commandLine: true))
+        var options = MagicTouchRuntime.Options(
+            configURL: url, source: .live, execute: execute, watchConfig: true, emitsEngineOutputs: true)
+        options.listensForPresses = true
+        let runtime = MagicTouchRuntime(options: options, services: .live(commandLine: true))
         let printer = SessionPrinter(json: json, executing: execute) { runtime.ruleSet.zones }
         await runtime.start()
         runtime.onEvent = { printer.handle($0) }
@@ -82,6 +82,10 @@ enum ListenCommand {
             }
         }
         let devices = runtime.touchSource?.devices.count ?? 0
+        if !json && runtime.pressMonitor?.isRunning != true {
+            Console.error(
+                "# Physical clicks are not seen (click gestures can't fire): the terminal needs Accessibility.")
+        }
         if !json {
             print(
                 "listening on \(devices) device(s) with \(runtime.ruleSet.rules.count) rule(s)"

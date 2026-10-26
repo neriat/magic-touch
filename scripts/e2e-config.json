@@ -101,6 +101,21 @@
       "name": "Forward",
       "trigger": { "fingers": 2, "gesture": { "type": "tipTap", "side": "right" } },
       "action": { "type": "mouseClick", "button": "forward" }
+    },
+    {
+      "name": "Click Middle",
+      "trigger": { "fingers": 3, "gesture": "click" },
+      "action": { "type": "mouseClick", "button": "middle" }
+    },
+    {
+      "name": "Double Click Marker",
+      "trigger": { "fingers": 2, "zone": "Top-Right Corner", "gesture": "doubleClick" },
+      "action": { "type": "shell", "command": "touch \"$MT_E2E_DIR/double-click-marker\"", "timeoutSec": 5 }
+    },
+    {
+      "name": "Long Click Marker",
+      "trigger": { "fingers": 1, "zone": "Bottom-Left Corner", "gesture": { "type": "longClick" } },
+      "action": { "type": "appleScript", "source": "do shell script \"touch \\\"$MT_E2E_DIR/long-click-marker\\\"\"" }
     }
   ]
 }

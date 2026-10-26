@@ -36,6 +36,10 @@ public enum FailReason: Sendable, Hashable {
     /// The motion went the other way or along the other axis (slide, pinch, rotate, tip-tap),
     /// such as `actual: "pinch in", expected: "pinch out"`.
     case wrongMotion(actual: String, expected: String)
+    /// The session ended without a physical press, so a click gesture had nothing to recognize.
+    case notClicked
+    /// The pad was pressed, which is not a tap (tap, double-tap, long-press, tip-tap).
+    case clicked
 
     /// A plain-English description, such as "moved 6% > 3%".
     public var summary: String {
@@ -62,6 +66,10 @@ public enum FailReason: Sendable, Hashable {
             "fingers lifted too early"
         case .wrongMotion(let actual, let expected):
             "wrong motion (\(actual) vs \(expected))"
+        case .notClicked:
+            "the pad was not clicked"
+        case .clicked:
+            "the pad was clicked"
         }
     }
 
@@ -77,6 +85,8 @@ public enum FailReason: Sendable, Hashable {
         case .lostToHigherPriority: "lostToHigherPriority"
         case .interruptedByLift: "interruptedByLift"
         case .wrongMotion: "wrongMotion"
+        case .notClicked: "notClicked"
+        case .clicked: "clicked"
         }
     }
 

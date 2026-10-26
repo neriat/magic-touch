@@ -3,7 +3,7 @@ import GestureEngine
 import TouchCore
 
 /// A request to run a simulated gesture inside the running app (debug builds only; docs/13 §9):
-/// `magictouch://debug/simulate?gesture=…&at=x,y&hold=ms&device=…&config=/abs/path.json[&frontmost=…]`.
+/// `magictouch://debug/simulate?gesture=…&at=x,y&hold=ms&device=…&config=/abs/path.json[&frontmost=…][&press=ms]`.
 ///
 /// `mtctl simulate --via-app` builds it; the app's Debug build turns it back into frames and
 /// plays them through a second engine whose claim its event tap honors.
@@ -20,11 +20,13 @@ public struct DebugSimulationRequest: Sendable, Equatable {
     public var configPath: String
     /// Pretend this app is frontmost (per-app profiles); `nil` uses the real frontmost app.
     public var frontmost: String?
+    /// How long a click keeps the pad pressed (milliseconds); `nil` for the default.
+    public var pressMs: Double?
 
     /// Creates a request.
     public init(
         phrase: GesturePhrase, start: SIMD2<Double>, holdMs: Double, device: TouchScript.Device, configPath: String,
-        frontmost: String? = nil
+        frontmost: String? = nil, pressMs: Double? = nil
     ) {
         self.phrase = phrase
         self.start = start
@@ -32,6 +34,7 @@ public struct DebugSimulationRequest: Sendable, Equatable {
         self.device = device
         self.configPath = configPath
         self.frontmost = frontmost
+        self.pressMs = pressMs
     }
 
     /// The URL the app handles.
@@ -48,6 +51,9 @@ public struct DebugSimulationRequest: Sendable, Equatable {
             URLQueryItem(name: "config", value: configPath),
         ]
         if let frontmost { components.queryItems?.append(URLQueryItem(name: "frontmost", value: frontmost)) }
+        if let pressMs {
+            components.queryItems?.append(URLQueryItem(name: "press", value: String(Int(pressMs.rounded()))))
+        }
         return components.url
     }
 
@@ -68,11 +74,21 @@ public struct DebugSimulationRequest: Sendable, Equatable {
         device = TouchScript.Device(name: values["device"] ?? "") ?? .builtIn16
         configPath = config
         frontmost = values["frontmost"].flatMap { $0.isEmpty ? nil : $0 }
+        pressMs = values["press"].flatMap(Double.init).map { min(max($0, 0), 10_000) }
     }
 
     /// The frames to play.
     public func frames() -> [TouchFrame] {
-        phrase.script(start: (start.x, start.y), options: .init(device: device, holdMs: holdMs)).frames()
+        script().frames()
+    }
+
+    /// The frames and presses to play, in time order.
+    public func inputs() -> [EngineInput] {
+        script().inputs()
+    }
+
+    private func script() -> TouchScript {
+        phrase.script(start: (start.x, start.y), options: .init(device: device, holdMs: holdMs, pressMs: pressMs))
     }
 }
 

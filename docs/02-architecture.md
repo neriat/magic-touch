@@ -31,6 +31,8 @@
  └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
+Physical clicks (M7) flow the other way too: the event tap writes each unmarked left/right mouse down and up into `ButtonActivityCell` (in `TouchCore`, next to `KeyActivityCell`), and the engine reads it as `ButtonEvent`s. `MTTouch` carries no button state, so this is the only source of presses ([04 §14](04-gesture-engine.md#14-physical-clicks-m7)). The engine never sees a `CGEvent`; it stays AppKit-free and deterministic.
+
 Everything inside the box except the menu bar and the HUD lives in **`MagicTouchRuntime`**, a UI-free library target. The app and the `mtctl` CLI both run the same runtime. The only difference is the frame source: the app always uses the real trackpad, while `mtctl` can also feed simulated or recorded frames.
 
 ## 2. Modules
@@ -152,6 +154,11 @@ public struct TouchFrame: Sendable, Codable {
     public var frameNumber: Int32
     public var touches: [TouchPoint]     // ≤ 11 on hardware; capacity reserved
 }
+public struct ButtonEvent: Sendable, Codable {   // M7: a physical press or release (04 §14)
+    public var timestamp: TimeInterval   // frame timebase
+    public var phase: Phase              // .down, .up
+    public var button: Button            // .primary, .secondary
+}
 
 // GestureEngine
 public enum EngineOutput: Sendable {
@@ -194,6 +201,7 @@ public struct GestureEvent: Sendable {
 | Phase 2 window UI state | Views via `@SceneStorage` / `@AppStorage` | `UserDefaults` |
 | Recordings | `MTRecWriter` / `MTRecReader` (in `TouchCore`), used by `mtctl dump --record` and `mtctl replay` | The `.mtrec` path given on the command line |
 | Recent triggers (last 50) | `ActivityLog` | Memory only |
+| Last press and release (M7) | `ButtonActivityCell`, written by the event tap, read by the engine | Memory only |
 | Logs | `os.Logger` and `ActivityLog` | Unified log, plus `~/Library/Logs/MagicTouch/magictouch.log` |
 
 ## 8. Implementation notes (M3)

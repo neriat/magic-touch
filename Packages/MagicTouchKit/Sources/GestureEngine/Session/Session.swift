@@ -57,6 +57,25 @@ public struct SessionFeatures: Sendable, Hashable {
     public var centroidZoneHits: UInt64 = 0
 }
 
+/// One physical press of the pad during a session (docs/04 §14).
+public struct Press: Sendable, Hashable {
+    /// When the pad was pressed.
+    public let downTime: Double
+    /// When it was released, or `nil` while it is held.
+    public var upTime: Double?
+    /// The number of counted contacts at the press.
+    public let fingers: Int
+    /// The centroid of the contacts at the press, in short-axis units.
+    public let centroid: SIMD2<Float>
+    /// The largest distance a contact moved from where it was at the press, in short-axis units.
+    public var movement: Float = 0
+    /// Where each contact was at the press, normalized.
+    let startPositions: [Int32: SIMD2<Float>]
+
+    /// Whether the pad is still pressed.
+    public var isHeld: Bool { upTime == nil }
+}
+
 /// Everything from the first counted finger down to the last one up on one device (docs/04 §2).
 public struct Session: Sendable {
     /// The session ID.
@@ -81,6 +100,8 @@ public struct Session: Sendable {
     public var claimedBy: UUID?
     /// Whether the session is ignored ("ignore after typing").
     public var ignored = false
+    /// The physical presses so far, oldest first (docs/04 §14).
+    public var presses: [Press] = []
 
     /// The contacts currently down.
     var activeIDs: [Int32] = []
@@ -117,6 +138,9 @@ public struct Session: Sendable {
 
     /// The number of counted contacts currently down.
     public var contactCount: Int { activeIDs.count }
+
+    /// Whether the pad is pressed right now.
+    public var isPressed: Bool { presses.last?.isHeld ?? false }
 
     /// The start-centroid in short-axis units.
     var startCentroidScaled: SIMD2<Float> { features.startCentroid * scale }

@@ -15,6 +15,9 @@ struct DeviceState {
     var tapSelectionCount = 0
     /// Whether an early claim was made for this session.
     var claimedEarly = false
+    /// Whether a click rule took the session at a press (docs/04 §14): only click-family
+    /// candidates remain.
+    var pressClaimed = false
 }
 
 /// Opens, updates and closes sessions (docs/04 §2–3). Pure value logic; the engine core calls it.
@@ -103,6 +106,14 @@ struct SessionTracker {
             session.contacts[id]?.endTime = time
         }
         updateFeatures(counted: counted, at: time, session: &session)
+        if let last = session.presses.indices.last, session.presses[last].isHeld {
+            var moved = session.presses[last].movement
+            for touch in counted {
+                guard let start = session.presses[last].startPositions[touch.id] else { continue }
+                moved = max(moved, length((touch.position - start) * scale))
+            }
+            session.presses[last].movement = moved
+        }
     }
 
     private func updateFeatures(counted: [TouchPoint], at time: Double, session: inout Session) {

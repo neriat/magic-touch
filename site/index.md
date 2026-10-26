@@ -6,7 +6,7 @@ title: Magic Touch
 
 Magic Touch is a small menu-bar app for macOS 26 (Tahoe) and later on Apple silicon. It adds
 **custom trackpad gestures**: taps, double-taps, long-presses, swipes, edge swipes, slides,
-pinches, rotations and tip-taps, with 1 to 5 fingers, limited to **zones** of the trackpad and
+pinches, rotations, tip-taps, and physical clicks, double clicks and long clicks, with 1 to 5 fingers, limited to **zones** of the trackpad and
 to **per-app profiles**. Each gesture runs an action: a mouse click, a keyboard shortcut, a
 media key, volume or brightness, Mission Control and Spaces, opening an app, URL or file, a
 Shortcut, an AppleScript, a shell command, or window moves.

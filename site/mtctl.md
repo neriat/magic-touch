@@ -93,6 +93,9 @@ rule was not a candidate. It is a dry run unless you pass `--execute`.
 | `2-finger pinch in` / `pinch out` | the spread changes ±40% over 300 ms |
 | `2-finger rotate cw 45` | turns 45° (default) over 300 ms |
 | `tip-tap left` / `3-finger tip-tap right` | rest, then tap a finger beside the resting one(s) |
+| `3-finger click` | rest 50 ms, press the pad for 80 ms, release |
+| `2-finger double click` | two presses 150 ms apart, the fingers resting |
+| `1-finger long click` | the pad pressed for 600 ms |
 
 | Option | Does |
 |---|---|
@@ -104,6 +107,7 @@ rule was not a candidate. It is a dry run unless you pass `--execute`.
 | `--stagger 30ms` | land the fingers one after another |
 | `--device builtIn16\|builtIn14\|magicTrackpad` | the trackpad's size |
 | `--hold 500ms` | rest the fingers this long before they move |
+| `--press 900ms` | click gestures: keep the pad pressed this long |
 | `--execute` | run the actions (needs Accessibility for the terminal) |
 | `--via-app` | Debug builds of the app only: play the gesture through the running app |
 | `--json` | one JSON object per line |
@@ -201,11 +205,13 @@ mtctl probe frontmost
 mtctl probe running BUNDLE_ID
 mtctl probe quit BUNDLE_ID [--force]
 mtctl probe scroll [--count 5] [--dy 1] [--interval 50ms]
+mtctl probe click [--button left|right] [--hold 80ms]
 ```
 
 Small effect probes used by the repository's end-to-end script: the focused window's frame,
 the frontmost app, whether an app runs, quitting an app, and posting test-marked scroll
-events (run `scroll` only while `watch-events --swallow` is live).
+events or one test-marked click at the pointer (run `scroll` and `click` only while
+`watch-events --swallow` is live).
 
 ## bench
 

@@ -32,6 +32,36 @@ extension DoctorChecks {
     }
 
     /// The app's event tap and its suppression counters (docs/09 §3), from the status file.
+    /// Click gestures (docs/13 §12): their presses come from the app's event tap, so they need
+    /// it running.
+    static func clickGestures(_ config: MagicTouchConfig, status: RuntimeStatus?) -> [DoctorCheck] {
+        let count = config.rules.filter { rule in
+            guard rule.enabled else { return false }
+            switch rule.trigger.gesture {
+            case .click, .doubleClick, .longClick: return true
+            default: return false
+            }
+        }.count
+        guard count > 0 else { return [] }
+        let rules = "\(count) click rule(s)"
+        guard let status, status.isProcessAlive else {
+            return [
+                DoctorCheck(
+                    id: "clickGestures", status: .info, title: "Click gestures",
+                    detail: "\(rules); the app is not running")
+            ]
+        }
+        let running = status.eventTap.state.hasPrefix("running")
+        return [
+            DoctorCheck(
+                id: "clickGestures", status: running ? .ok : .warning, title: "Click gestures",
+                detail: running
+                    ? "\(rules); presses come from the event tap"
+                    : "\(rules), but the event tap is not running — they can't fire",
+                fix: "grant the app Accessibility, then relaunch it (docs/09 §1)")
+        ]
+    }
+
     static func eventTap(_ status: RuntimeStatus?) -> [DoctorCheck] {
         guard let status, status.isProcessAlive else {
             return [DoctorCheck(id: "eventTap", status: .info, title: "Event tap", detail: "the app is not running")]

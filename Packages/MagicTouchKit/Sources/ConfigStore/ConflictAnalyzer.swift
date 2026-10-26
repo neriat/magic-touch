@@ -11,12 +11,16 @@ public struct Conflict: Sendable, Hashable, CustomStringConvertible {
         case overlappingGestures
         /// A tap and a double-tap on the same fingers and zone (the tap waits).
         case tapDoubleTapPair
+        /// A click and a double-click on the same fingers and zone (the click waits).
+        case clickDoubleClickPair
         /// The rule duplicates a built-in macOS gesture that is on.
         case duplicatesBuiltIn
         /// A 2-finger movement rule on the Whole Pad (breaks scrolling).
         case twoFingerWholePad
-        /// A 1-finger rule on the Whole Pad (breaks pointing).
+        /// A 1-finger rule on the Whole Pad (breaks pointing, or clicking).
         case oneFingerWholePad
+        /// A 2-finger click rule on the Whole Pad (replaces the secondary click).
+        case twoFingerClickWholePad
     }
 
     /// How bad it is.
@@ -122,6 +126,20 @@ public enum ConflictAnalyzer {
                     severity: .error, kind: .oneFingerWholePad, ruleID: rule.id, ruleName: rule.name,
                     message: "a 1-finger \(gesture.typeName) on the Whole Pad breaks normal pointing; put it in a zone")
             ]
+        case (1, .click), (1, .doubleClick), (1, .longClick):
+            return [
+                Conflict(
+                    severity: .error, kind: .oneFingerWholePad, ruleID: rule.id, ruleName: rule.name,
+                    message: "a 1-finger \(gesture.typeName) on the Whole Pad takes every normal click; "
+                        + "put it in a zone")
+            ]
+        case (2, .click), (2, .doubleClick), (2, .longClick):
+            return [
+                Conflict(
+                    severity: .warning, kind: .twoFingerClickWholePad, ruleID: rule.id, ruleName: rule.name,
+                    message: "a 2-finger \(gesture.typeName) on the Whole Pad replaces the secondary click "
+                        + "everywhere; put it in a zone")
+            ]
         case (2, .swipe), (2, .slide):
             return [
                 Conflict(
@@ -158,6 +176,17 @@ public enum ConflictAnalyzer {
                         + "\"\(double.name)\" before it fires")
             ]
         }
+        if lhs.zoneID == rhs.zoneID, isClickDoubleClick(lhs.gesture, rhs.gesture) {
+            let click = lhs.gesture == .click ? rule : other
+            let double = lhs.gesture == .click ? other : rule
+            return [
+                Conflict(
+                    severity: .info, kind: .clickDoubleClickPair, ruleID: click.id, ruleName: click.name,
+                    otherRuleID: double.id,
+                    message: "waits up to the double-click interval (350 ms by default) for a possible "
+                        + "\"\(double.name)\" before it fires")
+            ]
+        }
         guard zonesOverlap(lhs.zoneID.flatMap { zones[$0] }, rhs.zoneID.flatMap { zones[$0] }),
             exclusive(lhs.gesture, rhs.gesture)
         else { return [] }
@@ -172,6 +201,10 @@ public enum ConflictAnalyzer {
 
     private static func isTapDoubleTap(_ lhs: Gesture, _ rhs: Gesture) -> Bool {
         (lhs == .tap && rhs == .doubleTap) || (lhs == .doubleTap && rhs == .tap)
+    }
+
+    private static func isClickDoubleClick(_ lhs: Gesture, _ rhs: Gesture) -> Bool {
+        (lhs == .click && rhs == .doubleClick) || (lhs == .doubleClick && rhs == .click)
     }
 
     /// Movement gestures along a shared axis, where one excludes the other: a swipe against a

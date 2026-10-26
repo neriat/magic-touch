@@ -22,6 +22,14 @@ public struct Thresholds: Codable, Sendable, Hashable {
     public var doubleTapInterval: Double = 0.300
     /// How long fingers must stay down for a long-press.
     public var longPressDuration: Double = 0.500
+    /// The longest a click may stay pressed (press to release).
+    public var clickMaxDuration: Double = 0.500
+    /// The most a contact may move while the pad is pressed (click, double-click, long click).
+    public var clickMaxMovement: Double = 0.030
+    /// The longest gap between the first release and the second press of a double-click.
+    public var doubleClickInterval: Double = 0.350
+    /// How long the pad must stay pressed for a long click.
+    public var longClickDuration: Double = 0.500
     /// How far a swipe must travel.
     public var swipeMinDistance: Double = 0.120
     /// The longest a swipe may take to reach ``swipeMinDistance``.
@@ -57,6 +65,7 @@ public struct Thresholds: Codable, Sendable, Hashable {
 
     private enum CodingKeys: String, CodingKey {
         case settleTime, tapMaxDuration, tapMaxMovement, doubleTapInterval, longPressDuration
+        case clickMaxDuration, clickMaxMovement, doubleClickInterval, longClickDuration
         case swipeMinDistance, swipeMaxDuration, swipeDirectionRatio, swipeFireMode
         case slideActivation, slideStep, slideAcceleration, pinchMinScale, rotateMinAngleDeg
         case edgeWidth, palmSizeThreshold, palmAxisThreshold, edgeIgnoreMargin
@@ -73,6 +82,10 @@ public struct Thresholds: Codable, Sendable, Hashable {
         try read(.tapMaxMovement, &tapMaxMovement)
         try read(.doubleTapInterval, &doubleTapInterval)
         try read(.longPressDuration, &longPressDuration)
+        try read(.clickMaxDuration, &clickMaxDuration)
+        try read(.clickMaxMovement, &clickMaxMovement)
+        try read(.doubleClickInterval, &doubleClickInterval)
+        try read(.longClickDuration, &longClickDuration)
         try read(.swipeMinDistance, &swipeMinDistance)
         try read(.swipeMaxDuration, &swipeMaxDuration)
         try read(.swipeDirectionRatio, &swipeDirectionRatio)
@@ -101,6 +114,14 @@ public struct ThresholdOverrides: Codable, Sendable, Hashable {
     public var doubleTapInterval: Double?
     /// Overrides ``Thresholds/longPressDuration``.
     public var longPressDuration: Double?
+    /// Overrides ``Thresholds/clickMaxDuration``.
+    public var clickMaxDuration: Double?
+    /// Overrides ``Thresholds/clickMaxMovement``.
+    public var clickMaxMovement: Double?
+    /// Overrides ``Thresholds/doubleClickInterval``.
+    public var doubleClickInterval: Double?
+    /// Overrides ``Thresholds/longClickDuration``.
+    public var longClickDuration: Double?
     /// Overrides ``Thresholds/swipeMinDistance``.
     public var swipeMinDistance: Double?
     /// Overrides ``Thresholds/swipeMaxDuration``.
@@ -133,6 +154,10 @@ public struct ThresholdOverrides: Codable, Sendable, Hashable {
         if let tapMaxMovement { result.tapMaxMovement = tapMaxMovement }
         if let doubleTapInterval { result.doubleTapInterval = doubleTapInterval }
         if let longPressDuration { result.longPressDuration = longPressDuration }
+        if let clickMaxDuration { result.clickMaxDuration = clickMaxDuration }
+        if let clickMaxMovement { result.clickMaxMovement = clickMaxMovement }
+        if let doubleClickInterval { result.doubleClickInterval = doubleClickInterval }
+        if let longClickDuration { result.longClickDuration = longClickDuration }
         if let swipeMinDistance { result.swipeMinDistance = swipeMinDistance }
         if let swipeMaxDuration { result.swipeMaxDuration = swipeMaxDuration }
         if let swipeDirectionRatio { result.swipeDirectionRatio = swipeDirectionRatio }

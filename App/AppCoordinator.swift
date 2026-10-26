@@ -241,7 +241,7 @@ final class AppCoordinator {
             debugSimulationRunning = true
             Task {
                 _ = await runtime.runDebugSimulation(
-                    frames: request.frames(), configURL: URL(fileURLWithPath: request.configPath),
+                    inputs: request.inputs(), configURL: URL(fileURLWithPath: request.configPath),
                     traits: request.device.traits, frontmost: request.frontmost)
                 debugSimulationRunning = false
             }

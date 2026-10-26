@@ -14,6 +14,9 @@ extension Gesture {
         case .pinch(let direction, _): "pinch \(direction.rawValue)"
         case .rotate(let direction, _): "rotate \(direction.rawValue)"
         case .tipTap(let side): "tip-tap \(side.rawValue)"
+        case .click: "click"
+        case .doubleClick: "double-click"
+        case .longClick(let interval): interval == nil ? "long click" : "long click (repeat)"
         case .unsupported: "\(typeName) (unsupported)"
         }
     }
@@ -30,6 +33,9 @@ extension Gesture {
         case .pinch(let direction, _): "pinch \(direction.rawValue)"
         case .rotate(let direction, _): "rotate \(direction.rawValue)"
         case .tipTap(let side): "tip-tap \(side.rawValue)"
+        case .click: "click"
+        case .doubleClick: "double click"
+        case .longClick: "long click"
         case .unsupported: typeName
         }
     }

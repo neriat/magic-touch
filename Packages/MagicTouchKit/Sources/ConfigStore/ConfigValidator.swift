@@ -35,7 +35,7 @@ public enum ConfigValidator {
             error("trigger.gesture.type", "unknown gesture type \"\(raw.typeName ?? "?")\"")
         case .pinch, .rotate, .tipTap:
             if trigger.fingers < 2 { error("trigger.fingers", "\(trigger.gesture.typeName) needs at least 2 fingers") }
-        case .longPress(let interval):
+        case .longPress(let interval), .longClick(let interval):
             if let interval, interval < 50 { error("trigger.gesture.repeatIntervalMs", "must be at least 50 ms") }
         default:
             break

@@ -110,12 +110,27 @@ public enum SettingsCatalog {
             id: "longPressDuration", title: "Long-press time", help: "How long fingers must rest for a long-press.",
             keyPath: \.longPressDuration, range: 0.2...3, unit: .seconds, group: .timing),
         .init(
+            id: "clickMaxDuration", title: "Longest click", help: "The longest the pad may stay pressed for a click.",
+            keyPath: \.clickMaxDuration, range: 0.1...2, unit: .seconds, group: .timing),
+        .init(
+            id: "doubleClickInterval", title: "Double-click gap",
+            help: "The longest pause between the release and the second press of a double-click.",
+            keyPath: \.doubleClickInterval, range: 0.1...0.8, unit: .seconds, group: .timing),
+        .init(
+            id: "longClickDuration", title: "Long click time",
+            help: "How long the pad must stay pressed for a long click.",
+            keyPath: \.longClickDuration, range: 0.2...3, unit: .seconds, group: .timing),
+        .init(
             id: "swipeMaxDuration", title: "Longest swipe", help: "A swipe must cover its distance within this time.",
             keyPath: \.swipeMaxDuration, range: 0.1...2, unit: .seconds, group: .timing),
         .init(
             id: "tapMaxMovement", title: "Tap movement",
             help: "How far fingers may move during a tap or long-press (of the pad's shorter side).",
             keyPath: \.tapMaxMovement, range: 0.005...0.1, unit: .percent, group: .movement),
+        .init(
+            id: "clickMaxMovement", title: "Click movement",
+            help: "How far fingers may move while the pad is pressed (of the pad's shorter side).",
+            keyPath: \.clickMaxMovement, range: 0.005...0.1, unit: .percent, group: .movement),
         .init(
             id: "swipeMinDistance", title: "Swipe distance", help: "How far a swipe must travel.",
             keyPath: \.swipeMinDistance, range: 0.03...0.5, unit: .percent, group: .movement),

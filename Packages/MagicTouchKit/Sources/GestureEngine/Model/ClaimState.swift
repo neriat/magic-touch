@@ -4,7 +4,7 @@ import Synchronization
 ///
 /// Packed into one `UInt64` so the event-tap thread can read it with a single atomic load:
 /// bit 0 `claimed`, bit 1 `suppressScroll`, bit 2 `suppressGestures`, bit 3 `suppressClicks`,
-/// bits 32–63 `sessionSerial`.
+/// bit 4 `clickArmed`, bits 32–63 `sessionSerial`.
 public struct ClaimState: Sendable, Hashable {
     /// A rule owns the current (or just-ended) session.
     public var claimed: Bool
@@ -14,6 +14,9 @@ public struct ClaimState: Sendable, Hashable {
     public var suppressGestures: Bool
     /// Swallow the tap-to-click mouse down/up pair.
     public var suppressClicks: Bool
+    /// A click rule could use a press right now, so the event tap swallows the next physical
+    /// press and its release (docs/04 §14).
+    public var clickArmed: Bool = false
     /// The serial of the session the claim belongs to.
     public var sessionSerial: UInt32
 
@@ -38,6 +41,7 @@ public struct ClaimState: Sendable, Hashable {
         suppressScroll = packed & 2 != 0
         suppressGestures = packed & 4 != 0
         suppressClicks = packed & 8 != 0
+        clickArmed = packed & 16 != 0
         sessionSerial = UInt32(truncatingIfNeeded: packed >> 32)
     }
 
@@ -48,6 +52,7 @@ public struct ClaimState: Sendable, Hashable {
         if suppressScroll { bits |= 2 }
         if suppressGestures { bits |= 4 }
         if suppressClicks { bits |= 8 }
+        if clickArmed { bits |= 16 }
         return bits | UInt64(sessionSerial) << 32
     }
 }

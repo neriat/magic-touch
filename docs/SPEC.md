@@ -16,6 +16,7 @@ macOS ships with a fixed set of trackpad gestures, such as four fingers up for M
 | Example the user wants | How Magic Touch expresses it |
 |---|---|
 | 3-finger **tap** → middle click | `fingers: 3, zone: whole pad, gesture: tap` → `mouseClick(middle)` |
+| 3-finger physical **click** → middle click (M7) | `fingers: 3, zone: whole pad, gesture: click` → `mouseClick(middle)` |
 | 2 fingers up/down in the **right 20%** → volume | `fingers: 2, zone: Right Edge, gesture: slide(vertical)` → `adjust(volume)` |
 | 2 fingers up/down in the **left 20%** → launch an app | `fingers: 2, zone: Left Edge, gesture: swipe(up)` → `openApp(...)` |
 | 4 fingers up / down / left / right → Mission Control / App Exposé / Spaces | `fingers: 4, gesture: swipe(dir)` → `system(missionControl)` and the other system commands |
@@ -47,7 +48,7 @@ macOS ships with a fixed set of trackpad gestures, such as four fingers up for M
 - **A Playground, live touch view or Gesture Trainer.** These are dropped from the product, in Phase 2 too. `mtctl simulate`, `replay` and `listen` and the activity log show what the engine sees and why a gesture did or did not fire.
 - Mac App Store distribution. The app needs a private framework and must run without the sandbox.
 - Magic Mouse gestures. The architecture keeps this possible, but v1 is trackpad-only.
-- Force/pressure-based gestures beyond what macOS already offers.
+- Force/pressure-based gestures beyond what macOS already offers, such as a deep press or pressure levels. A plain physical click is in scope (the click family, M7); Force Click is not.
 - Guaranteed overriding of built-in Dock gestures (Mission Control and Spaces swipes). See [09](09-system-integration.md#4-coexisting-with-built-in-gestures).
 - iOS/iPadOS, Windows, and cloud sync of rules.
 - Telemetry. The app makes no network calls except Sparkle update checks.
@@ -82,7 +83,8 @@ macOS ships with a fixed set of trackpad gestures, such as four fingers up for M
 | **Frame** | One sample of all current touches on one device, at about 120 Hz while touching. |
 | **Session** | Everything from the first finger down to the last finger up on one device. Recognition happens per session. |
 | **Zone** | A named, normalized rectangle on the trackpad, such as "Right Edge" = `x ∈ [0.8, 1.0]`. |
-| **Gesture** | The motion pattern: tap, swipe, slide, pinch, and so on. |
+| **Gesture** | The motion pattern: tap, swipe, slide, pinch, and so on. Since M7 also a physical click: click, double-click, long click. |
+| **Press** | A physical click of the trackpad (the surface pressed down until it clicks), seen as a mouse down from the event tap while fingers touch the pad. The click-family gestures are made of presses ([04 §14](04-gesture-engine.md#14-physical-clicks-m7)). Not to be confused with the `mouseClick` **action**, which posts a click. |
 | **Trigger** | Finger count, plus zone and zone mode, plus gesture, plus optional threshold overrides. |
 | **Action** | What happens when a trigger is recognized. |
 | **Rule** | A trigger and an action, plus a name, an enabled flag and a profile. |

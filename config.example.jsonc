@@ -115,6 +115,21 @@
       "trigger": { "fingers": 2, "gesture": { "type": "tipTap", "side": "left" } },
       "action": { "type": "mouseClick", "button": "back" }
     },
+    // Click gestures: a physical click of the pad with the fingers on it (M7). The system's own
+    // click is swallowed when the rule matches. Also "doubleClick", and "longClick" with an
+    // optional repeatIntervalMs. Keep 1-finger clicks in a zone.
+    {
+      "name": "Middle Click (click)",
+      "enabled": false,
+      "trigger": { "fingers": 3, "gesture": "click" },
+      "action": { "type": "mouseClick", "button": "middle" }
+    },
+    {
+      "name": "Mission Control (corner double click)",
+      "enabled": false,
+      "trigger": { "fingers": 1, "zone": "topRight", "gesture": "doubleClick" },
+      "action": { "type": "system", "command": "missionControl" }
+    },
 
     // ---- Actions -------------------------------------------------------------------------
     // Keyboard shortcut: modifiers cmd, opt (alt), ctrl, shift, fn, then one key. Keys are

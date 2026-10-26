@@ -113,6 +113,32 @@ The milestone where Magic Touch becomes useful: real gestures run real actions, 
 
 **As built (M6).** The pipeline is complete ([10 §6–§8](10-build-release.md#6-signing-and-notarization-release)); the one-time setup a real signed release needs is [10 §10](10-build-release.md#10-one-time-setup-for-real-releases). Until then the AC is met by the `release.yml` dry-run job (unsigned DMG artifact; it also runs on pull requests that touch the pipeline). Budgets are measured with `mtctl bench` and on the installed app ([11 §6](11-testing-quality.md#6-performance-budgets-enforced-by-tests-where-possible)). Additions: `make install`, `make bench`, `make docs`, and the Launch at Login status fix ([09 §8](09-system-integration.md#8-login-item)).
 
+## M7 — Click gestures (in review)
+Core work after 1.0: physical-click triggers that mirror the tap family ([04 §14](04-gesture-engine.md#14-physical-clicks-m7)).
+
+**Tasks**
+- `ButtonEvent`, `ButtonActivityCell` and `GestureEngine(buttonActivity:)` / `process(_ button:)`. The event tap records every unmarked left/right down and up ([09 §3](09-system-integration.md#3-event-tap-eventsuppressor)).
+- Recognizers: **click, double-click and long click** (with repeat), click deferral, and the press claim. Tap-family candidates fail on a press.
+- `ClaimState.clickArmed` and the armed swallow in `SuppressionPolicy`.
+- Config: the three gesture types, the four thresholds, validation, the schema and `config.example.jsonc` ([06 §9](06-data-model.md#9-click-gestures-m7)). `ConflictAnalyzer` rows for click rules ([04 §9](04-gesture-engine.md#9-static-conflict-analysis-used-by-the-editor)).
+- `mtctl`: simulate phrases, `probe click`, presses in `listen`, `dump --record` and `replay` (`button` lines in `.mtrec`), the doctor line, and the new e2e cases ([13 §12](13-cli-and-verification.md#12-click-gestures-m7)).
+- `TouchScript` `.press()`/`.release()`/`.click()`/`.doubleClick()` and the required tests ([11 §3](11-testing-quality.md#3-required-engine-test-cases-minimum)).
+
+**AC (agent-verified)**
+- `mtctl simulate "3-finger click" --execute` posts a middle click (watch-events shows `otherMouseDown/Up button=2`). A click-drag fires nothing (exit 3).
+- `mtctl simulate "2-finger double click" --zone "Top Right"` and `"1-finger long click" --zone "Bottom Left"` fire their rules. A 3-finger tap still fires the tap rule and not the click rule.
+- The `click-suppression` e2e case: a test press during an armed `--via-app` session is swallowed and counted in `suppression.clicks`; one after it passes.
+- `mtctl validate` reports a 1-finger Whole Pad click rule as an error.
+- `scripts/e2e.sh` passes with the M7 cases, and the engine budget in [11 §6](11-testing-quality.md#6-performance-budgets-enforced-by-tests-where-possible) still holds (`make bench`, with click rules in the generated set).
+
+**Hands-on (human)**
+- A 3-finger physical click gives a middle click, and no left click reaches the app. A 1-finger click, a click-drag, a text selection and Force Click outside the click zones work as before.
+- A 2-finger double click in the Top Right corner fires once, with no right-click menu.
+
+**Phase 2 follow-up.** The rule editor's gesture menu gets a **Clicks** family and the cheat sheet a click glyph ([07 §3.2](07-ui-ux.md#32-rule-inspector--editor)).
+
+**As built (M7).** Everything above, plus the editor's Clicks family (it was cheap once the gesture types existed). The engine details are in [04 §14](04-gesture-engine.md#14-physical-clicks-m7) (implementation notes), the CLI in [13 §12](13-cli-and-verification.md#12-click-gestures-m7). `listen` and `dump` read presses with a listen-only tap (`PressMonitor`). `mtctl bench` keeps the engine p99 within budget with click rules in the set.
+
 ---
 
 ## Phase 2 — GUI (optional, after 1.0)

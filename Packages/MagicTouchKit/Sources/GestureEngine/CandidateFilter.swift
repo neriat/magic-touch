@@ -61,7 +61,10 @@ extension EngineCore {
                 at: session.lastFrameTime)
         }
         if (1...5).contains(count) {
-            for ruleIndex in ruleSet.rulesByFingers[count] where !ruleSet.rules[ruleIndex].kind.isTapFamily {
+            for ruleIndex in ruleSet.rulesByFingers[count]
+            where !ruleSet.rules[ruleIndex].kind.isTapFamily
+                && (!device.pressClaimed || ruleSet.rules[ruleIndex].kind.isClickFamily)
+            {
                 addCandidate(&device, ruleIndex: ruleIndex, session: session, tapFamily: false)
             }
         }
@@ -82,7 +85,7 @@ extension EngineCore {
                 &device, candidate: index, .fingerCountChanged(from: rule.fingers, to: count), at: session.lastFrameTime
             )
         }
-        if (1...5).contains(count) {
+        if (1...5).contains(count) && !device.pressClaimed {
             for ruleIndex in ruleSet.rulesByFingers[count] where ruleSet.rules[ruleIndex].kind.isTapFamily {
                 addCandidate(&device, ruleIndex: ruleIndex, session: session, tapFamily: true)
             }
@@ -95,8 +98,10 @@ extension EngineCore {
             exclusion(ruleIndex: ruleIndex, session: session, tapFamily: tapFamily) == nil
         else { return }
         let rule = ruleSet.rules[ruleIndex]
+        // After a press, a tap can no longer happen in this session.
+        if rule.kind.failsOnPress && !session.presses.isEmpty { return }
         let firstTap =
-            rule.kind == .doubleTap
+            rule.kind == .doubleTap || rule.kind == .doubleClick
             ? pendingTaps.last { $0.ruleID == rule.id && $0.deviceID == session.deviceID } : nil
         let candidate = Candidate(
             ruleIndex: ruleIndex, score: rule.score,
@@ -114,11 +119,12 @@ extension EngineCore {
     }
 
     /// Why `ruleIndex` is not a candidate for `session`, or `nil` if it is one.
-    func exclusion(ruleIndex: Int, session: Session, tapFamily: Bool) -> ExclusionReason? {
+    /// `count` replaces the session's count (the raw count of a press before it settles).
+    func exclusion(ruleIndex: Int, session: Session, tapFamily: Bool, count: Int? = nil) -> ExclusionReason? {
         if let reason = activation[ruleIndex] { return reason }
         if session.ignored { return .ignoredAfterTyping }
         let rule = ruleSet.rules[ruleIndex]
-        let count = tapFamily ? session.maxFingerCount : session.fingerCount
+        let count = count ?? (tapFamily ? session.maxFingerCount : session.fingerCount)
         if rule.selectionFingers != count { return .fingers(expected: rule.selectionFingers, actual: count) }
         if case .edgeSwipe(let edge, _) = rule.kind {
             let atEdge = EdgeSwipeRecognizer.isAtEdge(session, edge: edge, width: rule.thresholds.edgeWidth)

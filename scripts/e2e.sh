@@ -15,6 +15,8 @@
 #   - The suppression case (M4) needs the Debug app running (make run): it plays a claimed session
 #     through the app with `simulate --via-app` and posts 1-pixel test scrolls that carry a test
 #     marker; the swallowing probe drops any that get past the app's event tap.
+#   - The click-suppression case (M7) does the same with one test press (`probe click`) while a
+#     click rule is armed in the app.
 #
 # Usage: make e2e   (or MTCTL=path/to/mtctl scripts/e2e.sh)
 set -uo pipefail
@@ -493,6 +495,104 @@ elif "$MTCTL" probe running com.magictouch.app >/dev/null; then
   fi
 else
   fail safari-via-app "the Magic Touch app is not running (make run)"
+fi
+
+# ------------------------------------------------------------------------------- M7 cases
+
+# 28. 3-finger physical click → middle click (swallowed). simulate plays the press itself.
+if start_probe --swallow; then
+  simulate click-middle "3-finger click"
+  stop_probe
+  if action_ok && [[ "$(action_rule)" == "Click Middle" ]] && probe_events | grep -q 'otherMouseDown button=2' \
+    && probe_events | grep -q 'otherMouseUp button=2'; then
+    pass click-middle "3-finger click → $(probe_events | tr '\n' ',' | sed 's/,$//')"
+  else
+    fail click-middle "rule=$(action_rule) events=[$(probe_events | tr '\n' ',')]"
+  fi
+else
+  stop_probe; fail click-middle "watch-events probe did not start"
+fi
+
+# 29. 2-finger double click in Top-Right Corner → shell marker file.
+simulate double-click-marker "2-finger double click" --zone "Top-Right Corner"
+if action_ok && [[ "$(action_rule)" == "Double Click Marker" && -f "$MT_E2E_DIR/double-click-marker" ]]; then
+  pass double-click-marker "2-finger double click @Top-Right → $MT_E2E_DIR/double-click-marker exists"
+else
+  fail double-click-marker "$(action_line)"
+fi
+
+# 30. 1-finger long click in Bottom-Left Corner → AppleScript marker file.
+simulate long-click-marker "1-finger long click" --zone "Bottom-Left Corner"
+if action_ok && [[ "$(action_rule)" == "Long Click Marker" && -f "$MT_E2E_DIR/long-click-marker" ]]; then
+  pass long-click-marker "1-finger long click @Bottom-Left → $MT_E2E_DIR/long-click-marker exists"
+else
+  fail long-click-marker "$(action_line)"
+fi
+
+# 31. Tap and click on the same fingers split: a 3-finger tap fires the tap rule, not the click
+# rule (dry run).
+"$MTCTL" simulate "3-finger tap" --config "$CONFIG" --json >"$MT_E2E_DIR/click-tap-split.json" 2>&1
+SIM_OUT="$MT_E2E_DIR/click-tap-split.json"
+CLICK_REASON=$(grep '"event":"failed"' "$SIM_OUT" | jq -r 'select(.rule == "Click Middle") | .code' | head -1)
+if [[ "$(action_rule)" == "Middle Click" && "$(grep -c '"event":"action"' "$SIM_OUT")" == 1 \
+  && "$CLICK_REASON" == notClicked ]]; then
+  pass click-tap-split "3-finger tap → \"Middle Click\" fired; \"Click Middle\": $CLICK_REASON"
+else
+  fail click-tap-split "rule=$(action_rule) click=[$CLICK_REASON]"
+fi
+
+# 32. Negative: a click held past clickMaxDuration fires nothing (exit 3), dry run.
+"$MTCTL" simulate "3-finger click" --press 700ms --config "$CONFIG" --json >"$MT_E2E_DIR/click-held.json" 2>&1
+HELD_STATUS=$?
+HELD_REASON=$(grep '"event":"failed"' "$MT_E2E_DIR/click-held.json" | jq -r 'select(.rule == "Click Middle") | .code' | head -1)
+if [[ $HELD_STATUS == 3 && "$HELD_REASON" == tooSlow ]]; then
+  pass no-fire-click-held "3-finger click held 700 ms → Click Middle failed: tooSlow, exit 3"
+else
+  fail no-fire-click-held "exit $HELD_STATUS reason=[$HELD_REASON]"
+fi
+
+# 33. Click suppression in the app: while the app's engine (via --via-app, dry run) holds a
+# 3-finger session with a click rule armed, a test press (`probe click`, test marker) is
+# swallowed by the app's event tap; after the session it passes again. A swallowing
+# watch-events probe drops whatever gets past the app, so no click lands anywhere.
+if release_app; then
+  skip click-suppression "$NEEDS_DEBUG"
+elif ! "$MTCTL" probe running com.magictouch.app >/dev/null || [[ "$(status_field '.eventTap.state')" != running* ]]; then
+  fail click-suppression "the Magic Touch app is not running with its event tap (make run): $(status_field '.eventTap.state')"
+else
+  CLICKS_BEFORE=$(status_field '.suppression.clicks // 0')
+  if start_probe --swallow; then
+    "$MTCTL" simulate "3-finger click" --hold 2500ms --config "$CONFIG" --via-app \
+      >"$MT_E2E_DIR/via-app-click.txt" 2>&1 &
+    SIM_PID=$!
+    ARMED=0
+    for _ in $(seq 1 60); do
+      [[ "$(status_field '.eventTap.debugSimulation')" == armed ]] && ARMED=1 && break
+      sleep 0.1
+    done
+    [[ $ARMED == 1 ]] && "$MTCTL" probe click >/dev/null
+    wait "$SIM_PID"
+    SIM_STATUS=$?
+    stop_probe
+    PHASE1_SEEN=$(probe_events | grep -c 'MouseDown.*\[TEST\]')
+  else
+    stop_probe; ARMED=0; SIM_STATUS=1; PHASE1_SEEN=-1
+  fi
+  if start_probe --swallow; then
+    "$MTCTL" probe click >/dev/null
+    stop_probe
+    PHASE2_SEEN=$(probe_events | grep -c 'MouseDown.*\[TEST\]')
+  else
+    stop_probe; PHASE2_SEEN=-1
+  fi
+  sleep 1.5  # the status file is written at most once a second
+  CLICKS_AFTER=$(status_field '.suppression.clicks // 0')
+  SWALLOWED=$((CLICKS_AFTER - CLICKS_BEFORE))
+  if [[ $ARMED == 1 && $SIM_STATUS == 0 && $PHASE1_SEEN == 0 && $SWALLOWED -ge 2 && $PHASE2_SEEN == 1 ]]; then
+    pass click-suppression "armed (via app): app tap swallowed the test press and release ($SWALLOWED); after the session the probe saw it"
+  else
+    fail click-suppression "armed=$ARMED sim=$SIM_STATUS phase1 seen=$PHASE1_SEEN swallowed=$SWALLOWED phase2 seen=$PHASE2_SEEN; $(tr '\n' ' ' <"$MT_E2E_DIR/via-app-click.txt")"
+  fi
 fi
 
 echo

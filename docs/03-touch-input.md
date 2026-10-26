@@ -64,6 +64,8 @@ typedef int   (*MTDeviceGetDeviceID_t)(MTDeviceRef, uint64_t *deviceID);
 typedef bool  (*MTDeviceIsRunning_t)(MTDeviceRef);
 ```
 
+> **No button state.** `MTTouch` describes contacts only: it does not say whether the trackpad is pressed down (clicked). Click gestures (M7) take the press from the event tap instead, as an unmarked mouse down while a session is open ([04 §14](04-gesture-engine.md#14-physical-clicks-m7), [09 §3](09-system-integration.md#3-event-tap-eventsuppressor)). `size` and `density` vary with finger pressure, but they are not a reliable click signal and must not be used as one.
+
 > ⚠️ The `MTTouch` layout is reverse-engineered. Its expected size on 64-bit macOS is **96 bytes**. On first frame, `MTSBridge` must run a **layout sanity check**:
 > - `normalized.position` ∈ [0, 1]
 > - `state` ∈ 0…7
