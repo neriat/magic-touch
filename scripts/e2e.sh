@@ -264,13 +264,22 @@ fi
 # ------------------------------------------------------------------------------- M4 cases
 
 # 13–14. Volume Strip: a 2-finger slide in Right Edge steps the volume (6 steps for 25% on a
-# 16:10 pad; one step is 1/16 = 6.25%).
+# 16:10 pad). How far the volume moves depends on the macOS version. Up to macOS 26 one volume key
+# is 1/16 (6.25%), so 50 → ~87 / ~12. On macOS 27 one key is 1/64 (~1.6%), and keys posted
+# back to back are merged, so the six steps can land anywhere from one step (50 → 52 / 48) to six
+# (50 → ~60 / ~40). Either passes.
+# volume_stepped DIRECTION VOLUME: VOLUME is 50 moved up or down by one of those amounts.
+volume_stepped() {
+  local delta=$(($2 - 50))
+  [[ $1 == down ]] && delta=$((-delta))
+  ((delta >= 30 && delta <= 45)) || ((delta >= 2 && delta <= 14))
+}
 osascript -e 'set volume output volume 50' -e 'set volume output muted false'
 simulate volume-strip-up "2-finger slide up 25%" --zone "Right Edge"
 sleep 0.5
 VOLUME_AFTER=$(osascript -e 'output volume of (get volume settings)')
 STEPS=$(grep -c '"event":"action"' "$SIM_OUT")
-if action_ok && [[ "$(action_rule)" == "Volume Strip" && $STEPS == 6 && $VOLUME_AFTER -ge 80 && $VOLUME_AFTER -le 95 ]]; then
+if action_ok && [[ "$(action_rule)" == "Volume Strip" && $STEPS == 6 ]] && volume_stepped up "$VOLUME_AFTER"; then
   pass volume-strip-up "2-finger slide up 25% @Right Edge → $STEPS steps, output volume 50 → $VOLUME_AFTER"
 else
   fail volume-strip-up "steps=$STEPS volume 50 → $VOLUME_AFTER; $(action_line)"
@@ -280,7 +289,7 @@ simulate volume-strip-down "2-finger slide down 25%" --zone "Right Edge"
 sleep 0.5
 VOLUME_AFTER=$(osascript -e 'output volume of (get volume settings)')
 STEPS=$(grep -c '"event":"action"' "$SIM_OUT")
-if action_ok && [[ "$(action_rule)" == "Volume Strip" && $STEPS == 6 && $VOLUME_AFTER -ge 5 && $VOLUME_AFTER -le 20 ]]; then
+if action_ok && [[ "$(action_rule)" == "Volume Strip" && $STEPS == 6 ]] && volume_stepped down "$VOLUME_AFTER"; then
   pass volume-strip-down "2-finger slide down 25% @Right Edge → $STEPS steps, output volume 50 → $VOLUME_AFTER"
 else
   fail volume-strip-down "steps=$STEPS volume 50 → $VOLUME_AFTER; $(action_line)"
