@@ -90,7 +90,9 @@ switch type:
   case gesture/magnify/swipe/rotate/begin/end/smartMagnify:
        if claim.suppressGestures → nil else pass
   case left/right/otherMouseDown/Up:
-       if claim.suppressClicks && withinClickWindow → nil (pair down/up) else pass
+       left/right only: record phase, button, timestamp in ButtonActivityCell   (click gestures, 04 §14)
+       if claim.clickArmed && leftMouseDown/rightMouseDown → nil (pair down/up)
+       else if claim.suppressClicks && withinClickWindow → nil (pair down/up) else pass
   default: pass
 ```
 
@@ -98,6 +100,7 @@ Notes:
 - **Dock-level gestures** (Mission Control, Spaces swipes, Launchpad pinch, Show Desktop spread) are handled by the Dock/WindowServer, and **cannot be reliably blocked** by swallowing type-29 events. The spec treats them as **not suppressible**. Conflicts are therefore resolved by telling the user to disable the built-in gesture (§4).
 - App-level gestures do get blocked inside apps: Safari back/forward swipes, pinch-zoom, rotate, and smart zoom.
 - Keep the callback fast. A slow tap gets disabled by timeout and adds input latency everywhere. Use no logging inside the callback; increment atomic counters only.
+- **Click gestures (M7, [04 §14](04-gesture-engine.md#14-physical-clicks-m7)).** The tap is the only source of physical presses: `MTTouch` has no button state. A click rule therefore needs the event tap, and so Accessibility. Without the tap, click rules can't fire; the app raises the issue "Click gestures need Accessibility" and `mtctl doctor` prints it on its "Click gestures" line. A secondary click (two fingers, or a corner click with `TrackpadCornerSecondaryClick`) arrives as `rightMouseDown` and counts as a press like `leftMouseDown`. `otherMouseDown` is never a trackpad press.
 
 ## 4. Coexisting with built-in gestures
 

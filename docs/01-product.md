@@ -24,6 +24,7 @@ Each story has an ID and a phase. **Core** stories ship in v1.0. **Phase 2** sto
 | US-05 | I can bind a continuous slide, such as 2 fingers on the right edge, to volume, brightness, scroll or zoom. The value changes in steps as I slide. | Core |
 | US-06 | I can enable or disable the whole app instantly from the menu bar, and a single rule with `"enabled": false` in the config. | Core |
 | US-07 | I can tune thresholds globally or per rule in the config, such as swipe distance, tap time and long-press time. | Core |
+| US-45 | I can bind a physical click of the trackpad, with a finger count and optionally a zone, to an action: a click, a double-click or a long click (press and hold). When such a rule matches, the normal click does not also happen. | Core (M7) |
 | US-08 | `mtctl validate` and `mtctl doctor` warn me when a rule conflicts with another rule or with a built-in macOS gesture, and tell me how to fix it. | Core |
 | US-40 | When I save `config.json`, the running app picks up the change within a second. If the file is invalid, the app keeps the last valid rules and tells me what's wrong. | Core |
 | US-41 | `mtctl validate` checks my config and prints clear errors with the rule name and field. | Core |
@@ -71,6 +72,7 @@ Each story has an ID and a phase. **Core** stories ship in v1.0. **Phase 2** sto
 | Swipe (4 directions), 8 directions, edge-swipe | ✅ | |
 | Continuous slide (vertical/horizontal) | ✅ | 2D slide (XY pad) |
 | Pinch in/out, rotate CW/CCW, tip-tap | ✅ | |
+| Physical click, double-click, long click (M7) | ✅ (after 1.0) | Force Click / pressure levels, tip-click |
 | Drawn shapes (letters, circles) | | ✅ |
 | Actions listed in [05](05-actions.md) | ✅ | Plugin actions |
 | Per-app profiles | ✅ | Per-display / per-Space profiles |

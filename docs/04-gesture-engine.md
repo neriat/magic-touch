@@ -1,6 +1,6 @@
 # 04 — Gesture Engine
 
-`GestureEngine` is pure Swift. It has no AppKit and is deterministic. Given a sequence of `TouchFrame`s, a `RuleSet` and an `EngineContext` (frontmost app, enabled flags, clock), it produces `EngineOutput`s. Every behavior in this document must be covered by tests ([11](11-testing-quality.md)).
+`GestureEngine` is pure Swift. It has no AppKit and is deterministic. Given a sequence of `TouchFrame`s and `ButtonEvent`s (physical clicks, §14), a `RuleSet` and an `EngineContext` (frontmost app, enabled flags, clock), it produces `EngineOutput`s. Every behavior in this document must be covered by tests ([11](11-testing-quality.md)).
 
 ## 1. Pipeline per frame
 
@@ -83,7 +83,7 @@ Fingers rarely land at exactly the same time. The engine therefore uses a **sett
 A rule is a **candidate** for a session if all of the following hold:
 1. The global switch is on, the app is not paused, the rule is enabled, and its profile is enabled.
 2. The profile scope matches the frontmost app (§8).
-3. `trigger.fingers == session.fingerCount`, using the settled count. Tap-family gestures compare against `maxFingerCount` at lift instead.
+3. `trigger.fingers == session.fingerCount`, using the settled count. Tap-family gestures compare against `maxFingerCount` at lift instead. Click-family gestures (click, double-click, long click) compare against the count of counted contacts at the moment of the press (§14).
 4. The device matches. In v1 every rule applies to any device.
 5. The zone matches according to `trigger.zoneMode`:
    - `.start`: all contacts started inside the zone. This is the default. A slide that leaves the zone continues.
@@ -117,6 +117,8 @@ enum RecognizerSignal { case recognized, began, step(Int), ended, failed(FailRea
 - `leftZone`
 - `lostToHigherPriority(ruleID)`
 - `interruptedByLift`
+- `notClicked`: the session ended without a press, so a click-family candidate had nothing to recognize (§14)
+- `clicked`: a press happened during the session, which fails tap-family candidates (§14)
 
 ### 5.1 Default thresholds (`Thresholds`)
 
@@ -139,6 +141,10 @@ Every value can be set globally in Settings ▸ Gestures and overridden per rule
 | `pinchMinScale` | 0.25 (25% spread change) | pinch |
 | `rotateMinAngle` | 20° | rotate |
 | `edgeWidth` | 0.050 | edge-swipe (start region) |
+| `clickMaxDuration` | 0.500 s (press to release) | click, double-click |
+| `clickMaxMovement` | 0.030 (while pressed) | click, double-click, long click |
+| `doubleClickInterval` | 0.350 s (first release to second press) | double-click |
+| `longClickDuration` | 0.500 s | long click |
 | `palmSizeThreshold` | 1.6 | counting |
 | `ignoreAfterTyping` | 0.0 s (off). The typical value is 0.3 s | candidate filter |
 
@@ -196,6 +202,21 @@ Every value can be set globally in Settings ▸ Gestures and overridden per rule
 - A new contact then lands to the left or right of the anchor (by the x difference) and lifts within `tapMaxDuration`, while the anchor stays down.
 - When this happens, the gesture is recognized immediately. It can repeat during the session.
 
+**Click (`click`)** — a physical press of the trackpad with N fingers on it (§14)
+- `.possible` starts at session start. The rule's fingers are compared with the count of counted contacts at the press.
+- The click is **recognized at release** if the press lasted at most `clickMaxDuration` and no contact moved more than `clickMaxMovement` while pressed. The fingers may stay on the pad after the release.
+- It fails with `tooSlow` when held past `clickMaxDuration`, with `movedTooMuch` when the contacts move while pressed (a click-drag), and with `fingerCountChanged` when the count changes while pressed. A session that ends without a press fails it with `notClicked`.
+- If a double-click rule with the same fingers, zone and scope exists, the click is **deferred** (§6.3).
+
+**Double-click (`doubleClick`)**
+- The recognizer needs two clicks (each valid as above). The second press must come within `doubleClickInterval` of the first release, with the same fingers, and its centroid must be within 0.1 of the first one's.
+- The two clicks may happen in one session (the fingers stay down between them, which is the usual way) or in two sessions. Across sessions the engine keeps a `pendingClick` record, like `pendingTap`.
+
+**Long click (`longClick`)**
+- It is **recognized** while the press is held, at `longClickDuration` after the press, if no contact moved more than `clickMaxMovement`. It fires once. Releasing early fails it (`tooShort`).
+- Optional `repeatInterval`: after recognition, the gesture keeps firing while the press is held.
+- With the defaults (`clickMaxDuration` = `longClickDuration`), a click and a long click on the same fingers never fire for the same press.
+
 ## 6. Arbitration
 
 Several candidates may match one session, for example "2 fingers, Right Edge, slide" alongside "2 fingers, Whole Pad, swipe up".
@@ -208,7 +229,7 @@ Each candidate gets a score, and the score is used for ordering.
 score = priority * 1_000_000                       // explicit Rule.priority (default 0)
       + (scope is app-specific ? 100_000 : 0)
       + Int((1 - zoneArea) * 10_000)               // smaller zone ⇒ more specific; Whole Pad area = 1
-      + gestureSpecificity                          // doubleTap 30, tipTap 25, edgeSwipe 20, longPress 15, swipe8 12, swipe4 10, pinch/rotate 8, slide 5, tap 1
+      + gestureSpecificity                          // doubleTap/doubleClick 30, tipTap 25, edgeSwipe 20, longPress/longClick 15, swipe8 12, swipe4 10, pinch/rotate 8, slide 5, tap/click 1
 ```
 
 ### 6.2 Resolution rules
@@ -228,6 +249,8 @@ If a single-tap rule and a double-tap rule share fingers, zone and scope:
 - Otherwise the single tap fires after the delay.
 - `mtctl listen` shows "waiting for possible double-tap…".
 
+A click and a double-click rule that share fingers, zone and scope work the same way, with `doubleClickInterval` ("waiting for possible double-click…"). The system's click is swallowed either way (§14), so the user sees no click during the delay.
+
 ### 6.4 Built-in gesture overlap
 
 Rules that duplicate an **enabled** built-in macOS gesture still run. The OS also acts on the same gesture, so the result is a double action. The engine does not handle this. The editor ([07](07-ui-ux.md)) and onboarding ([09 §4](09-system-integration.md#4-coexisting-with-built-in-gestures)) warn the user about it.
@@ -239,12 +262,14 @@ The engine publishes **`ClaimState`** through an `Atomic<UInt64>`. Packed, it ho
 - `suppressScroll: Bool`
 - `suppressGestures: Bool`
 - `suppressClicks: Bool`
+- `clickArmed: Bool` (§14)
 - `sessionSerial: UInt32`
 
 Rules that drive the flags:
 - **Slides, pinches and rotates in a zone** (continuous family) set `suppressScroll` and `suppressGestures` as soon as they become the top candidate after settling (`claimsEarly`). This happens before any movement threshold, so the page does not scroll by the volume strip.
 - **Swipes** set `suppressScroll` and `suppressGestures` when they are recognized. Before that, a little scrolling may leak, which is acceptable. The rule option `claimEarly: true` makes swipes claim at settle time instead.
 - **Taps** set `suppressClicks` when tap-to-click would produce a click with the same finger count. For example, a 2-finger tap rule suppresses the right click that tap-to-click would otherwise generate. The event tap swallows the `mouseDown`/`mouseUp` pair that arrives within 150 ms of the session end.
+- **Clicks** (the click family) set `clickArmed` while a click rule could still use a press, so the event tap swallows the press itself. At the press, the winning click rule claims the session with `suppressClicks`, `suppressScroll` and `suppressGestures` (§14).
 - The claim is cleared 100 ms after the session ends. Momentum scroll events that arrive after that are swallowed only if they carry the `scrollPhase`/`momentumPhase` from a suppressed sequence. The suppressor tracks this.
 
 `EventSuppressor` ([09 §3](09-system-integration.md#3-event-tap-eventsuppressor)) reads `ClaimState` on every event.
@@ -270,6 +295,9 @@ Rules that drive the flags:
 | Duplicates a built-in gesture that is enabled | 4-finger swipe up while Mission Control (4 fingers) is on | Warning, with a "Turn off in System Settings" button |
 | 2-finger rule on the Whole Pad | Breaks scrolling everywhere | Warning |
 | 1-finger rule on the Whole Pad (except long-press in a zone) | Breaks normal pointing | Error. Saving is still allowed, with confirmation |
+| 1-finger click, double-click or long click on the Whole Pad | Breaks normal clicking | Error |
+| 2-finger click-family rule on the Whole Pad | Replaces secondary click | Warning |
+| Click and double-click pair | Info: adds a delay of `doubleClickInterval` to the single click |
 
 ## 10. Engine API
 
@@ -285,6 +313,7 @@ public actor GestureEngine {
     public func update(ruleSet: CompiledRuleSet)             // precompiled: zones resolved, indexes by fingerCount
     public func update(context: EngineContext)               // frontmost app, enabled, paused, dryRun, lastKeyDown
     public func process(_ frame: TouchFrame)                 // used by tests & replay (synchronous path)
+    public func process(_ button: ButtonEvent)               // a physical press or release (§14); tests, replay, simulate
     public func tick(now: TimeInterval)                      // timer-driven: long-press, settle, double-tap deferral, session timeout
 }
 ```
@@ -379,3 +408,36 @@ M4 adds slide, pinch, rotate and tip-tap (each in its own file under `Recognizer
 - `EngineContext.tapToClick` (default `true`): when `false`, tap-family and tip-tap claims don't set `suppressClicks` (no click to swallow).
 - `GestureEngine(keyActivity:)`: the keyboard tap's `KeyActivityCell`, read at every frame and converted to the frame timebase (docs/09 §12). `EngineContext.lastKeyDown` still works (tests use it); the later of the two counts.
 - `GestureEngine.reset()` drops every session, pending double-tap and deferred tap without firing anything and clears the claim. The runtime calls it when the system sleeps, the user switches away or the screen locks; the context is then paused until they end.
+
+## 14. Physical clicks (M7)
+
+The click family (click, double-click, long click) works like the tap family, but it is triggered by a **press** of the trackpad instead of a touch and lift. Planned for M7 ([12](12-roadmap.md#m7--click-gestures)).
+
+**Where the press comes from**
+- `MTTouch` carries no button state ([03 §2](03-touch-input.md#2-c-declarations-cmultitouchincludecmultitouchh)). The press is the unmarked `leftMouseDown`/`rightMouseDown` (and its up) that the event tap already receives ([09 §3](09-system-integration.md#3-event-tap-eventsuppressor)). A 2-finger press or a corner press arrives as a `rightMouseDown` (secondary click); both count as a press.
+- The tap callback writes every unmarked down and up into a `ButtonActivityCell` (atomics: phase, primary or secondary, the event timestamp in the frame timebase, and a sequence number). It does not log or hop actors, as with `KeyActivityCell` ([09 §12](09-system-integration.md#12-implementation-notes-m5)).
+- `GestureEngine(buttonActivity:)` reads the cell on every frame and tick, and turns new entries into `ButtonEvent`s. Tests, `mtctl simulate` and `mtctl replay` feed the same events through `process(_ button:)`, so the engine stays deterministic.
+
+```swift
+public struct ButtonEvent: Sendable, Codable {
+    public var timestamp: TimeInterval   // frame timebase
+    public var phase: Phase              // .down, .up
+    public var button: Button            // .primary, .secondary
+}
+```
+
+**What counts as a press**
+- A down is a press only while a session has at least one counted contact. It goes to that session's device. If several devices have a session, it goes to the one whose contact landed last.
+- A down with no session in progress is ignored. Tap to click posts its click just after the session ends, so a tap never becomes a press.
+- A CGEvent does not say which device produced it. A click on an external mouse while fingers rest on the trackpad therefore counts as a press. This is a known limitation.
+- A press during a session fails every tap-family candidate (tap, double-tap, long-press, tip-tap) with `clicked`: a physical click is not a tap.
+
+**Arming: swallowing the system's click**
+- The tap callback must decide at the down, before the engine has seen it. So the engine publishes `ClaimState.clickArmed`, recomputed on every frame. It is true while both of these hold:
+  - the session is unclaimed, or is claimed by a click-family rule, and
+  - a click-family candidate is still `.possible` for the **current** count of counted contacts (not the settled count, so a press right after the fingers land is covered) and the current zones.
+- The flag clears on the frame that ends the session.
+- When the callback sees an unmarked down while `clickArmed` is set, it swallows the down and its paired up (the same pairing as tap-to-click suppression), and counts it in `suppression.clicks`.
+- At the press, the highest-scored click-family candidate that matches the press's finger count claims the session (`suppressClicks`, `suppressScroll`, `suppressGestures`). Gesture events, including pressure (type 34) and the Force Click "Look up", are swallowed while claimed. Every other candidate fails with `lostToHigherPriority`.
+- The rule fires at the release (click), after the deferral (click with a double-click partner), or while held (long click). If the click then fails, for example because the fingers dragged while pressed, the swallowed click is **lost**: nothing is posted in its place. The activity log writes a `MISSED` line with the reason, such as "moved 6% > 3% while pressed". This is the cost of swallowing at the press. Keep click rules off 1-finger Whole Pad triggers (§9).
+- When no click rule is armed, presses pass through untouched, and click-drag, selection and Force Click keep working.

@@ -40,6 +40,10 @@ Helpers:
 - `.rotate(degrees:over:)`
 - `.jitter(amplitude:)` (adds noise)
 - `.palm(at:)`
+- `.press(button:)` and `.release()` (M7): a physical press and release at the current time, for click gestures ([04 §14](04-gesture-engine.md#14-physical-clicks-m7))
+- `.click(fingers:at:hold:)` and `.doubleClick(fingers:at:gap:)` (M7): fingers down, press, release, lift
+
+Scripts with presses produce `[EngineInput]` (`.frame(TouchFrame)` or `.button(ButtonEvent)`, in time order) through `.inputs()`. `.frames()` still returns only the frames. `EngineHarness.run` accepts either.
 
 `EngineHarness` uses a `ManualClock`, ticks the engine between frames, and collects outputs.
 
@@ -56,10 +60,13 @@ Helpers:
 | Slide | Step count is `floor(distance/step)`. Invert flips the sign. Cross-axis movement after begin is ignored. Leaving the zone with `.start` continues; with `.stay` it fails |
 | Pinch/rotate | Thresholds. A swipe-like translation fails the pinch |
 | Tip-tap | Left and right. The anchor moving fails it |
+| Click (M7) | Recognized at release. Held > `clickMaxDuration` fails. Movement while pressed fails (click-drag). Fingers staying down after the release still fire. Count is taken at the press. A session with no press fails with `notClicked`. A down after the session ended (tap to click) is ignored. A press fails a tap candidate with `clicked` |
+| Double-click (M7) | Two presses in one session. Two presses across two sessions. Second press too late gives a single click. Single-click deferral when a double-click rule exists |
+| Long click (M7) | Recognized at 0.5 s while held. Early release fails it. Repeat interval fires N times while held |
 | Zones | Start/stay/centroid modes. Boundaries are inclusive at the start and exclusive at the end. Whole Pad |
 | Arbitration | Smaller zone wins. App profile beats global. Priority overrides. Require-to-fail ordering. Claimed session excludes others |
 | Profiles | Include and exclude. Disable-in-apps. Shadowing an identical global trigger |
-| Claims | Continuous claims early. Swipe claims at recognition. Claims clear 100 ms after the session ends. Tap sets `suppressClicks` |
+| Claims | Continuous claims early. Swipe claims at recognition. Claims clear 100 ms after the session ends. Tap sets `suppressClicks`. `clickArmed` is set only while a click candidate is possible for the current count, cleared at session end and when another rule claims; a press claims for the click rule |
 | Robustness | Missing empty frame → session timeout. Device id interleaving. Palm excluded. Hover ignored. 11 contacts do not crash |
 | Dry run | Events are marked `dryRun`. The dispatcher does not execute them |
 
@@ -71,6 +78,7 @@ Helpers:
   - The `RecordingEventPoster` asserts the exact `SyntheticEvent`s, for example: middle click is `otherMouseDown` with button 2 and then up; volume up is a system-defined event with subtype 8, key 0, and a down/up pair.
   - Script timeout kills the process.
   - Sequences honor the delay.
+- **SuppressionPolicy (M7):** an unmarked left or right down with `clickArmed` is swallowed together with its up; marked downs pass; every unmarked left/right down and up is recorded in `ButtonActivityCell`.
 - **ConflictAnalyzer:** a table of rule sets with system gesture states → the expected warnings.
 - **Fixture replay:** for each `Fixtures/*.mtrec`, run it with `Fixtures/*.config.json` and compare against `*.expected.json`. Regenerate with `UPDATE_FIXTURES=1 swift test`.
 

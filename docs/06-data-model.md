@@ -148,6 +148,9 @@ public enum Gesture: Codable, Sendable, Hashable {
     case pinch(direction: PinchDirection, continuous: Bool)   // in/out
     case rotate(direction: RotateDirection, continuous: Bool) // cw/ccw
     case tipTap(side: Side)                                    // left/right
+    case click                                                 // physical press (04 §14), M7
+    case doubleClick
+    case longClick(repeatIntervalMs: Int?)
 }
 
 public indirect enum Action: Codable, Sendable, Hashable {
@@ -196,6 +199,7 @@ public struct Settings: Codable, Sendable, Hashable {
 - The gesture is compatible with the finger count:
   - pinch and rotate need ≥ 2 fingers
   - tipTap needs ≥ 2 fingers
+- A 1-finger click, doubleClick or longClick on the Whole Pad is an error, and a 2-finger one a warning ([04 §9](04-gesture-engine.md#9-static-conflict-analysis-used-by-the-editor)). They take every normal click or secondary click.
 - A continuous gesture (slide, continuous pinch or rotate) must have an `adjust`, `stepped`, `systemKey` or `none` action. Other actions are allowed but run on every step, so this is a warning.
 - Each zone rect lies within [0,1] and is at least 0.05 × 0.05.
 - Shortcut or app references exist. This is a warning, checked lazily.
@@ -311,3 +315,21 @@ The repo ships `Schema/magictouch-config.schema.json` (JSON Schema draft 2020-12
 - **IDs** are UUID v5 (SHA-1) of `"rule:"`, `"zone:"` or `"profile:"` plus the name, in the namespace `4D544348-5A6B-4E2C-9F21-3B7A0D11C0DE`.
 - **Gesture availability.** Rules whose gesture type had no recognizer yet (slide, pinch, rotate, tip-tap before M4) load fine; the engine skips them, the log says why, and `mtctl validate` reports a warning. Since M4 every gesture type runs; a 1-finger `tipTap` is the remaining engine-invalid trigger (it needs a resting finger).
 - **Schema (§7).** `Schema/magictouch-config.schema.json` describes the hand-editable format (optional IDs, names, short forms). Tests validate the Starter Pack, `scripts/e2e-config.json` and `config.example.jsonc` against it with a small validator for the keywords it uses; `mtctl validate` runs the loader and validator, which enforce the same rules with better messages, rather than a generic schema validator.
+
+## 9. Click gestures (M7)
+
+The click family ([04 §5.2](04-gesture-engine.md#52-recognizer-state-machines), [04 §14](04-gesture-engine.md#14-physical-clicks-m7)) adds three gesture types:
+
+```jsonc
+{ "name": "Middle Click", "trigger": { "fingers": 3, "gesture": "click" },
+  "action": { "type": "mouseClick", "button": "middle" } },
+{ "name": "Mission Control", "trigger": { "fingers": 1, "zone": "Top-Right Corner", "gesture": "doubleClick" },
+  "action": { "type": "system", "command": "missionControl" } },
+{ "name": "Volume Up (hold)", "trigger": { "fingers": 2, "zone": "Right Edge", "gesture": { "type": "longClick", "repeatIntervalMs": 150 } },
+  "action": { "type": "systemKey", "key": "volumeUp" } }
+```
+
+- `"click"` and `"doubleClick"` take no parameters, so the short form applies. `longClick` takes an optional `repeatIntervalMs`, like `longPress`.
+- `Thresholds` gains `clickMaxDuration`, `clickMaxMovement`, `doubleClickInterval` and `longClickDuration` (defaults in [04 §5.1](04-gesture-engine.md#51-default-thresholds-thresholds)). They can be overridden per rule like every other key.
+- No migration: `schemaVersion` stays 1. Older builds don't know the new types and report those rules as errors ("unknown gesture type"). Every other rule still loads.
+- The Starter Pack does not change. `config.example.jsonc` and `Schema/magictouch-config.schema.json` add the three types and the four threshold keys.

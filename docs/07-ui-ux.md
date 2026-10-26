@@ -118,6 +118,7 @@ On first launch, the app posts one user notification: "Magic Touch is running. E
   - pinch: `arrow.down.right.and.arrow.up.left`
   - rotate: `arrow.trianglehead.2.clockwise.rotate.90`
   - tip-tap: `mt.hand.tiptap` (the outline hand with a dot where the second finger taps)
+  - click, double-click, long click (M7): `cursorarrow.click`, with a "2×" badge for double-click and `cursorarrow.click.badge.clock` for long click. A pointer, not a hand, so it stays apart from the tap glyphs.
 - **Action icons:** every action type has an SF Symbol. Apps use their app icon from `NSWorkspace.icon(forFile:)`.
 - **Typography:** system fonts only. Use `.title2` for section headers and `.callout` for descriptions. Use monospaced digits for numeric values.
 - **Color:** use the system accent color, and use zone colors only on the canvas. Support both light and dark mode, and Increase Contrast (thicker strokes, no translucency).
@@ -198,7 +199,7 @@ The editor runs top to bottom as a single form (`Form` with `.formStyle(.grouped
    - axis and invert for slide
    - edge for edge-swipe
    - side for tip-tap
-   - repeat interval for long-press
+   - repeat interval for long-press and long click
 6. **Action:** a menu grouped by category (Mouse, Keyboard, Media & System, Open, Scripts, Window, Other). The chosen type reveals its fields:
    - keyboard: a shortcut recorder
    - open app: an app picker (an NSOpenPanel limited to `.app`, plus a searchable list of running and installed apps)
@@ -223,6 +224,7 @@ Edits apply live. They save with a 300 ms debounce and support undo through `Und
 - **Rules list (§3.1).** As described, with these differences: the "invalid" badge is the row's leading icon (an invalid rule has no switch), and the context menu has no Export… (import and export are not built). Invalid rules stay listed and can be deleted or reordered; selecting one shows its error and an Open config.json button. Reordering is within a profile (it changes the order in the file, which breaks priority ties); dragging a row onto another profile's section or sidebar entry moves it there. With several rules selected the inspector offers Enable, Disable, Duplicate and Delete.
 - **Rule editor (§3.2).** Items 1 and 3–10 are built in G1; item 2 arrived with G2 (see **As built (G2)** below). Notes on the items:
   - The gesture menu has the families Taps, Swipes and Continuous (there are no two-handed gestures). The direction is an 8-way compass (the diagonals make a swipe 8-way). Long-press has "Repeat while held" and its interval.
+  - **After M7** ([04 §14](04-gesture-engine.md#14-physical-clicks-m7)): a **Clicks** family (Click, Double-Click, Long Click) is added after Taps. Long Click has "Repeat while held" like long-press. The cheat sheet phrase reads "3-finger click on Top Right". M7 itself only has to keep the editor working: it shows click rules with their gesture name, and saving another rule leaves them unchanged.
   - Every action type has its fields. The shortcut recorder is built in (an `NSEvent` monitor; Escape cancels) with a `keys` text field as the keyboard-only path; KeyboardShortcuts is not used for it. The app picker lists running apps and the apps in /Applications, /System/Applications and ~/Applications, plus an Open panel. The Shortcuts picker runs `shortcuts list`. AppleScript and shell use a monospaced editor with **Run Now** and its output (no line numbers yet). Sequences have a step list with move up/down, remove and add; stepped actions nest two editors.
   - The loader's warnings for the rule (unknown keys, an app that is not installed, …) are listed under **Notes**.
   - **Conflicts** come from `ConflictAnalyzer` against the built-in gestures that are on, shown from both rules of a pair; the fixes are "Disable \"other rule\"" and "Open Trackpad Settings". "Restrict to zone…" is not built.
